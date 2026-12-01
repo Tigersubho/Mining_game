@@ -26,7 +26,7 @@ console.log('relocations', JSON.stringify(r.reloc), 'modes', JSON.stringify(r.mo
 // ---- the player abandons a car in a bad place: drive one to the river bank, leave it, watch it come home via a bridge
 const t = await page.evaluate(() => {
   const g = window.__game, F = g.fleet, P = g.player;
-  const v = F.byId('tour-edge-2');
+  const v = F.byId('tour-mine-1');
   // put the car on the OTHER side of the Y-river from its route, on dry ground, then hand it back to the AI
   v.x = 150; v.z = -40; v.h = 0; v.mode = 'driven'; F.release(v);
   const log = [];

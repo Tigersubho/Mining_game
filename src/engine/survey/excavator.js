@@ -4,6 +4,7 @@ import { heightAt } from '../world/terrain.js';
 import { wetAt, lineWet } from '../agents/safety.js';
 import { consLoc } from '../config.js';
 import { damp, clamp } from '../math.js';
+import { installJcb, applyArm, jcbTip } from './jcbArm.js';
 
 /**
  * Where an excavator can start its run: a dry spot ~70 m from the target with a dry straight line to it, preferably on the
@@ -20,6 +21,7 @@ export function stagingPoint(x, z, wet = wetAt, lineIsWet = lineWet) {
   return [x + 20, z];
 }
 
+export const HEAL_SECONDS = 20;            // the pit and the spoil heap are gone this long after the machine has opened the ground
 export const DIG_BASE = 14, DIG_PER_M = 4; // seconds of digging = base + per_m * depth
 export const CYCLE = 4.5;                  // seconds for one scoop: reach, dig, lift, swing, dump, swing back
 const SPEED = 7, STAND = 6.2;              // m/s, and how far from the dig point the machine parks
@@ -84,8 +86,9 @@ export class Excavator {
   constructor(scene, particles) {
     this.particles = particles; this.scene = scene;
     this.mesh = createExcavator(); this.mesh.visible = false; scene.add(this.mesh);
+    installJcb(this.mesh);                                           // the JCB (jcb.glb) takes the low-poly machine's place once it has loaded
     this.state = 'off'; this.site = null; this.t = 0; this.x = 0; this.y = 0; this.z = 0; this.h = 0; this.pitch = 0; this.dur = 1;
-    this.start = [0, 0]; this.stand = [0, 0]; this.eta = 0; this.heap = null; this.scoops = 0;
+    this.start = [0, 0]; this.stand = [0, 0]; this.eta = 0; this.heap = null; this.scoops = 0; this.healT = null; this.heapBase = null;
     this._v = new THREE.Vector3();
   }
 
@@ -94,13 +97,22 @@ export class Excavator {
 
   /** send it to dig out `site` ({ x, z, y, depth }); returns the ETA to exposed ore in seconds */
   call(site) {
-    this.site = site; this.state = 'mobilising'; this.t = 0; this.scoops = 0; this.heap = null;
+    this.clearHeap(); this.site = site; this.state = 'mobilising'; this.t = 0; this.scoops = 0;
     this.start = stagingPoint(site.x, site.z);
     const dx = this.start[0] - site.x, dz = this.start[1] - site.z, d = Math.hypot(dx, dz) || 1;
     this.stand = [site.x + (dx / d) * STAND, site.z + (dz / d) * STAND];
     this.dur = Math.ceil((DIG_BASE + DIG_PER_M * site.depth) / CYCLE) * CYCLE; // whole scoops
     this.eta = 6 + Math.hypot(this.start[0] - this.stand[0], this.start[1] - this.stand[1]) / SPEED + this.dur;
     return this.eta;
+  }
+
+  clearHeap() { if (this.heap) { this.scene.remove?.(this.heap); this.heap.geometry?.dispose?.(); this.heap.material?.dispose?.(); } this.heap = null; this.healT = null; }
+  /** the spoil heap sinks away over its last 3 seconds, `healT` seconds after the ground was opened */
+  healHeap(dt) {
+    if (!this.heap || this.healT == null) return;
+    this.healT -= dt; if (this.healT > 3) return;
+    if (this.healT <= 0) { this.clearHeap(); return; }
+    this.heapBase ??= this.heap.scale.clone(); this.heap.scale.copy(this.heapBase).multiplyScalar(Math.max(0.01, this.healT / 3));
   }
 
   place(x, z, h) { this.x = x; this.z = z; this.h = h; this.y = heightAt(x, z); this.pose(0, this.armCarry()); }
@@ -121,14 +133,17 @@ export class Excavator {
     if (arm) {
       u.house.rotation.y = arm.swing; u.boom.rotation.x = arm.boom; u.stick.rotation.x = arm.stick; u.bucket.rotation.x = arm.bucket;
       if (u.load) u.load.visible = !!arm.loaded;
+      this._arm = arm;
     }
+    applyArm(m, this._arm ?? this.armCarry(), { digging: this.state === 'digging', dt, snap: dt <= 0 });
   }
 
   /** world position of the bucket (for the soil that falls out of it) */
-  bucketWorld() { return this.mesh.userData.bucket.getWorldPosition(this._v); }
+  bucketWorld() { return jcbTip(this.mesh, this._v) ?? this.mesh.userData.bucket.getWorldPosition(this._v); }
 
   update(dt) {
     const s = this.site;
+    this.healHeap(dt);
     if (this.state === 'off') return null;
     this.t += dt;
     if (this.state === 'mobilising') {
@@ -151,7 +166,11 @@ export class Excavator {
       } else if (this.state === 'driving') {
         this.h = Math.atan2(s.x - this.x, s.z - this.z); this.state = 'digging'; this.t = 0; this.pose(0, this.armCarry());
         // the spoil heap: beside the machine, where the swing ends
-        const a = this.h + KEYS[4][4], r = (PIVOT.z + KEYS[5][1]) * SCALE, hx = this.x + Math.sin(a) * r, hz = this.z + Math.cos(a) * r;
+        const a = this.h + KEYS[4][4], r = (PIVOT.z + KEYS[5][1]) * SCALE; let hx = this.x + Math.sin(a) * r, hz = this.z + Math.cos(a) * r;
+        if (this.mesh.userData.jcb) {                                                                                   // the JCB: where its bucket is at the tip-out, in the digging pose
+          this.pose(0, this.armAt(0.82 * CYCLE)); const b = this.bucketWorld(); hx = b.x; hz = b.z;
+          this.pose(0, this.armCarry()); applyArm(this.mesh, this.armCarry(), { digging: false, snap: true });         // (then back to the travelling pose: it turns round in front of the player)
+        }
         this.heap = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.1, 8), new THREE.MeshStandardMaterial({ color: 0x6b5236, roughness: 1, flatShading: true }));
         this.heap.position.set(hx, heightAt(hx, hz) + 0.05, hz); this.heap.scale.setScalar(0.05); this.heap.castShadow = this.heap.receiveShadow = true;
         this.scene.add(this.heap);
@@ -167,10 +186,10 @@ export class Excavator {
         this.scoops++;
         if (this.heap) { const k = Math.min(1, this.scoops / Math.max(1, this.dur / CYCLE)); this.heap.scale.set(0.35 + 0.75 * k, 0.25 + 0.95 * k, 0.35 + 0.75 * k); this.heap.position.y = heightAt(this.heap.position.x, this.heap.position.z) + 0.55 * (0.25 + 0.95 * k); }
       }
-      if (this.t >= this.dur) { this.state = 'done'; this.t = 0; this.pose(dt, this.armCarry()); return 'dug'; }
+      if (this.t >= this.dur) { this.state = 'done'; this.t = 0; this.healT = HEAL_SECONDS; this.heapBase = null; this.pose(dt, this.armCarry()); return 'dug'; }
       return null;
     }
-    if (this.state === 'done' && this.t > 14) { this.state = 'leaving'; this.t = 0; }
+    if (this.state === 'done') { this.pose(dt, this.armCarry()); if (this.t > 14) { this.state = 'leaving'; this.t = 0; } }
     return null;
   }
 }

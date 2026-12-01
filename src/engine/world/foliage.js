@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { GRADE_U, GLSL_UNIFORMS, GLSL_FOLIAGE } from './skyLook.js';
 
 const loader = new GLTFLoader();
 const CELL = 48; // metres: trees are grouped in cells that switch between the detailed .glb trees (near) and low-poly ones (far)
@@ -30,8 +31,12 @@ export async function loadTree(url, { height, sway = 0.45 }) {
   for (const p of parts) {
     p.geo.translate(-bx / n, -box.min.y, -bz / n); p.geo.scale(s, s, s);
     const mat = p.mat.clone();
+    const lit = !!(mat.isMeshStandardMaterial || mat.isMeshPhongMaterial || mat.isMeshLambertMaterial);   // (these have a `normal` and vViewPosition: the evening / night grade + warm rim goes in)
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = wind.uTime; sh.uniforms.uH = { value: height };
+      if (lit) { Object.assign(sh.uniforms, GRADE_U); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+${GLSL_UNIFORMS}`).replace('#include <tonemapping_fragment>', `${GLSL_FOLIAGE}
+#include <tonemapping_fragment>`); }
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uH;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -44,7 +49,7 @@ export async function loadTree(url, { height, sway = 0.45 }) {
           transformed.x += (sin(uTime * 1.1 + ph) + 0.35 * sin(uTime * 2.7 + ph * 2.0 + position.z * 0.6)) * sw;
           transformed.z += cos(uTime * 0.9 + ph) * sw * 0.7;`);
     };
-    mat.customProgramCacheKey = () => `sway${sway}`;
+    mat.customProgramCacheKey = () => `sway${sway}${lit ? mat.type : 'x'}g`;
     p.mat = mat;
   }
   return { parts, height };

@@ -3,6 +3,7 @@ import { heightAt, waterLevelAt, regionWeights, branchPoint, PIT_WATER_Y } from 
 import { SITES_LIST } from '../world/caveSites.js';
 import { NETWORK } from '../world/layout.js';
 import { PIT, LAKE, WATER_Y, polar } from '../config.js';
+import { lidarAt } from './lidar.js';
 
 /**
  * The hidden subsurface. A deterministic set of buried bodies (real DEPOSITS and barren DECOYS) sits in a layered
@@ -43,6 +44,11 @@ export const DECOY_TYPES = {
   void: T({ props: { mag: -15, em: -4, ip: 0, res: 1.0, K: -0.3, U: -0.3, Th: -1, vel: -900, gpr: 1.0 }, depth: [0.8, 3], R: [2.5, 4.5], thick: [1.5, 3], elong: 1.3, label: 'air-filled karst cavity' }),
 };
 
+/** density contrast (g/cc) against the host rock: the gravimeter's property. Heavy ore is positive; voids, clay, graphite and weathered rock are negative */
+const DENS = { copper: 0.55, gold: 0.4, silver: 0.3, iron: 1.2, magnetite: 1.6, bauxite: -0.3, nickel: 1.25, cobalt: 0.9, lithium: 0.1, graphite: -0.4, tin: 0.95, tungsten: 1.3, uranium: 0.8, thorium: 0.5, ree: 0.7, cee: 0.4,
+  dyke: 0.5, clay: -0.4, shale: -0.2, granite: -0.35, fault: -0.3, void: -1.0 };
+for (const [k, v] of Object.entries(DENS)) (DEPOSIT_TYPES[k] ?? DECOY_TYPES[k]).props.dens = v;
+
 const POOLS = {
   construction: ['copper', 'copper', 'iron', 'magnetite', 'nickel', 'cobalt', 'silver', 'gold'],
   jungle: ['bauxite', 'bauxite', 'ree', 'tin', 'tungsten', 'gold', 'thorium', 'cee'],
@@ -71,6 +77,13 @@ class Geology {
     this.wetCache = new Map();
     this.layer = 'surface'; // the layer sensors / digs currently refer to (set by the survey from where the player is)
     this.epoch = -1;
+    // Deposits the player has identified or worked are world state, not a
+    // product of the 15-minute procedural roll. Keep the original feature
+    // objects so type, coordinates, quantity and remaining yield stay exact.
+    this.protected = new Map();
+    // ground the player investigated and found empty (dismissed): nothing new is rolled there
+    this.exclusions = [];
+    this.nextId = 1;
     this.reshuffle(0);
   }
 
@@ -80,29 +93,86 @@ class Geology {
     this.rng = mulberry32(7319 + epoch * 104729);
     this.features = [];
     this.hashes = Object.fromEntries(LAYERS.map((l) => [l, new Map()]));
+    for (const f of this.protected.values()) this.index(f);
     this.generate();
+    this.deposits = this.features.filter((f) => f.kind === 'deposit');
   }
+
+  /** Registry entry for the player's finds: anything discovered, detected, marked or saved (deposit or decoy) is world state from then on. */
+  protect(f) {
+    if (!f) return null;
+    f.protected = true;
+    this.protected.set(f.id, f);
+    return f;
+  }
+
+  /**
+   * A plain-data copy of a protected body (type, place, size, remaining quantity): enough to bring it back after the game has been
+   * closed. The registry lives in memory; the contract database saves these records and `importProtected` restores them.
+   */
+  exportFeature(f) {
+    if (!f) return null;
+    return { id: f.id, kind: f.kind, type: f.type, layer: f.layer, x: f.x, z: f.z, depth: f.depth, thick: f.thick, R: f.R, grade: f.grade, strike: f.strike, elong: f.elong, label: f.label, quantity: f.quantity, remaining: f.remaining };
+  }
+  /** restore saved bodies into the registry; returns { oldId: newId } (ids are per session). Unprotected bodies on the same spot make way for them. */
+  importProtected(list) {
+    const map = {};
+    for (const r of list ?? []) {
+      const tbl = (r.kind === 'deposit' ? DEPOSIT_TYPES : DECOY_TYPES)[r.type]; if (!tbl) continue;
+      const have = [...this.protected.values()].find((q) => q.layer === r.layer && Math.abs(q.x - r.x) < 0.01 && Math.abs(q.z - r.z) < 0.01 && q.type === r.type);
+      if (have) { map[r.id] = have.id; if (r.remaining != null) have.remaining = Math.min(have.remaining ?? r.remaining, r.remaining); continue; }
+      this.features = this.features.filter((q) => q.protected || q.layer !== r.layer || Math.hypot(q.x - r.x, q.z - r.z) > Math.max(10, r.R * 0.8));
+      this.hashes = Object.fromEntries(LAYERS.map((l) => [l, new Map()])); const keep = this.features; this.features = []; for (const q of keep) this.index(q);
+      const f = { ...r, id: this.nextId++, props: tbl.props, protected: true }; f.cs = Math.cos(f.strike); f.sn = Math.sin(f.strike);
+      this.protected.set(f.id, f); this.index(f); map[r.id] = f.id;
+    }
+    this.deposits = this.features.filter((f) => f.kind === 'deposit');
+    return map;
+  }
+
+  /** Protect the deposit represented by a saved anomaly, if there is one. */
+  protectNear(x, z, layer, radius = 28) {
+    const f = this.features.filter((q) => q.layer === layer)
+      .map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) }))
+      .filter(({ q, d }) => d <= Math.max(radius, q.R * 1.5))
+      .sort((a, b) => a.d - b.d)[0]?.q;
+    return this.protect(f);
+  }
+
+  /** the protected body that matches a saved record (same layer, place and type), or null */
+  protectedBody(r) { return [...this.protected.values()].find((q) => q.layer === (r.layer ?? 'surface') && Math.abs(q.x - r.x) < 0.01 && Math.abs(q.z - r.z) < 0.01 && q.type === r.type) ?? null; }
+  /** a deposit an excavator has taken: worked out for good (no ore, no signal). It stays in the registry, so no reshuffle can bring it back. */
+  excavate(f) { if (!f) return null; f.remaining = 0; f.excavated = true; f.grade = 0; return f; }
+
+  /** keep new rolls away from ground the player has dismissed */
+  exclude(x, z, layer, r = 22) { this.exclusions.push({ x, z, layer, r }); }
+  excluded(x, z, layer) { return this.exclusions.some((e) => e.layer === layer && Math.hypot(e.x - x, e.z - z) < e.r); }
 
   // ------------------------------------------------------------- generation
   land(x, z) { return heightAt(x, z) - waterLevelAt(x, z) > 0.8 && Math.hypot(x - PIT.x, z - PIT.z) > PIT.R + 14 && Math.hypot(x, z) > 38; }
   clear(x, z, sep) { return this.features.every((f) => Math.hypot(f.x - x, f.z - z) > sep); }
-  region(x, z) { const w = regionWeights(x, z); return w.jungle >= w.city && w.jungle >= w.construction ? 'jungle' : w.city >= w.construction ? 'city' : 'construction'; }
+  region(x, z) { if (x > 10000) return 'jungle'; const w = regionWeights(x, z); return w.jungle >= w.city && w.jungle >= w.construction ? 'jungle' : w.city >= w.construction ? 'city' : 'construction'; }
+
+  index(f) {
+    this.features.push(f);
+    const c0x = Math.floor((f.x - INFL) / HASH_CELL), c1x = Math.floor((f.x + INFL) / HASH_CELL), c0z = Math.floor((f.z - INFL) / HASH_CELL), c1z = Math.floor((f.z + INFL) / HASH_CELL);
+    const H = this.hashes[f.layer];
+    for (let i = c0x; i <= c1x; i++) for (let j = c0z; j <= c1z; j++) { const k = hkey(i, j); if (!H.has(k)) H.set(k, []); H.get(k).push(f); }
+    return f;
+  }
 
   add(kind, type, x, z, layer = 'surface') {
+    if (this.excluded(x, z, layer)) return null;
     const tbl = kind === 'deposit' ? DEPOSIT_TYPES[type] : DECOY_TYPES[type], r = this.rng, lerp = ([a, b]) => a + (b - a) * r();
-    const inRock = layer !== 'surface'; // in a cave wall or a river / lake bed: close to the face and compact
+    const inRock = layer !== 'surface', inWater = layer === 'water'; // in a cave wall or a river / lake bed: close to the face and compact
     const f = {
-      id: this.features.length + 1, kind, type, layer, x, z, depth: inRock ? 0.25 + 0.85 * r() : lerp(tbl.depth), thick: inRock ? 1.2 + 1.6 * r() : lerp(tbl.thick), R: inRock ? 3.4 + 2.6 * r() : lerp(tbl.R),
+      id: this.nextId++, kind, type, layer, x, z, depth: inWater ? 0.1 + 0.2 * r() : inRock ? 0.25 + 0.85 * r() : lerp(tbl.depth), thick: inRock ? 1.2 + 1.6 * r() : lerp(tbl.thick), R: inRock ? 3.4 + 2.6 * r() : lerp(tbl.R),
       grade: kind === 'deposit' ? 0.45 + 0.55 * r() : 0.7 + 0.3 * r(), strike: r() * Math.PI, elong: inRock ? Math.min(2, tbl.elong) * (0.8 + 0.4 * r()) : tbl.elong * (0.8 + 0.4 * r()), props: tbl.props,
       label: kind === 'deposit' ? tbl.host : tbl.label,
     };
     f.cs = Math.cos(f.strike); f.sn = Math.sin(f.strike);
     if (kind === 'deposit') { f.quantity = Math.round(clamp(f.R * f.thick * f.grade * 0.6, 6, 48)); f.remaining = f.quantity; }
-    this.features.push(f);
-    const c0x = Math.floor((x - INFL) / HASH_CELL), c1x = Math.floor((x + INFL) / HASH_CELL), c0z = Math.floor((z - INFL) / HASH_CELL), c1z = Math.floor((z + INFL) / HASH_CELL);
-    const H = this.hashes[layer];
-    for (let i = c0x; i <= c1x; i++) for (let j = c0z; j <= c1z; j++) { const k = hkey(i, j); if (!H.has(k)) H.set(k, []); H.get(k).push(f); }
-    return f;
+    return this.index(f);
   }
 
   scatter(n, rMin, rMax, sep, kindFn) {
@@ -134,16 +204,31 @@ class Geology {
     // every farm has ground worth surveying: two deposits somewhere under its fields, and a decoy
     const underFarm = ['copper', 'gold', 'tungsten', 'silver', 'tin', 'magnetite', 'nickel', 'lithium'];
     for (const f of NETWORK.farms) {
-      for (let k = 0; k < 2; k++) this.add('deposit', underFarm[Math.floor(this.rng() * underFarm.length)], f.cx + (this.rng() - 0.5) * 70, f.cz - 6 + (this.rng() - 0.5) * 50, 'surface');
+      for (let k = 0; k < 2; k++) {
+        const type = underFarm[Math.floor(this.rng() * underFarm.length)];
+        let placed = false;
+        for (let t = 0; t < 40 && !placed; t++) { const x = f.cx + (this.rng() - 0.5) * 70, z = f.cz - 6 + (this.rng() - 0.5) * 50; if (this.land(x, z)) { this.add('deposit', type, x, z, 'surface'); placed = true; } }
+        if (!placed) this.add('deposit', type, f.cx + (this.rng() - 0.5) * 16, f.cz + (this.rng() - 0.5) * 16, 'surface'); // the farm's own levelled ground
+      }
       this.add('decoy', ['dyke', 'clay', 'granite'][Math.floor(this.rng() * 3)], f.cx + (this.rng() - 0.5) * 60, f.cz + (this.rng() - 0.5) * 40, 'surface');
     }
     const pick = (x, z) => { const pool = POOLS[this.region(x, z)]; return ['deposit', pool[Math.floor(this.rng() * pool.length)]]; };
-    this.scatter(46, 45, 340, 40, pick);
-    this.scatter(34, 340, 720, 55, pick);
-    this.scatter(26, 45, 380, 34, () => ['decoy', DECOY_POOL[Math.floor(this.rng() * DECOY_POOL.length)]]);
-    this.scatter(16, 380, 720, 50, () => ['decoy', DECOY_POOL[Math.floor(this.rng() * DECOY_POOL.length)]]);
+    this.scatter(84, 45, 340, 30, pick);
+    this.scatter(62, 340, 720, 42, pick);
+    this.scatter(40, 45, 380, 28, () => ['decoy', DECOY_POOL[Math.floor(this.rng() * DECOY_POOL.length)]]);
+    this.scatter(26, 380, 720, 40, () => ['decoy', DECOY_POOL[Math.floor(this.rng() * DECOY_POOL.length)]]);
     this.placeInRock();
+    this.generateMap2();
     this.deposits = this.features.filter((f) => f.kind === 'deposit');
+  }
+
+  /** The Highlands (Map 2, x ~ 20 000): deposits and decoys over its land, so AORVIS and the excavator have ground to work there. Same registry, same sensors. */
+  generateMap2() {
+    const cx = 20000, pool = POOLS.jungle;
+    const spot = (sep, zLo, zHi) => { for (let k = 0; k < 60; k++) { const x = cx + (this.rng() * 2 - 1) * 2200, z = zLo + this.rng() * (zHi - zLo); if (this.land(x, z) && this.clear(x, z, sep)) return [x, z]; } return null; };
+    for (let n = 0; n < 280; n++) { const p = spot(42, -1250, 1800); if (p) this.add('deposit', pool[Math.floor(this.rng() * pool.length)], p[0], p[1]); }
+    for (let n = 0; n < 150; n++) { const p = spot(36, -1250, 1800); if (p) this.add('decoy', DECOY_POOL[Math.floor(this.rng() * DECOY_POOL.length)], p[0], p[1]); }
+    for (let n = 0; n < 20; n++) { const p = spot(30, 300, 1100); if (p) this.add('deposit', pool[Math.floor(this.rng() * pool.length)], p[0], p[1]); }   // a few close to the airbase road, so a first survey there always finds something
   }
 
   /** deposits inside the two caves and in the lake / river / pit beds (a sensor carried there reads these; the surface ones are out of reach) */
@@ -164,15 +249,18 @@ class Geology {
       }
     });
     const bed = (n, pick, type) => {
-      for (let k = 0, made = 0; made < n && k < n * 80; k++) {
+      for (let k = 0, made = 0; made < n && k < n * 1500; k++) {
         const [x, z] = pick(); const h = heightAt(x, z);
-        if (h > (type === 'pit' ? PIT_WATER_Y - 0.6 : WATER_Y - 1.5) || !apart('water', x, z, 16)) continue;
+        // Hand excavation is the only underwater option: keep the top of the
+        // body inside one metre of the *local* water surface, not global sea level.
+        const water = waterLevelAt(x, z);
+        if (h > water - 0.15 || water - h > 0.68 || !apart('water', x, z, 11)) continue;
         this.add('deposit', ['gold', 'copper', 'tin', 'iron', 'magnetite', 'silver'][Math.floor(this.rng() * 6)], x, z, 'water'); made++;
       }
     };
-    bed(8, () => { const a = this.rng() * 6.283, r = LAKE.R * 0.85 * Math.sqrt(this.rng()); return [LAKE.x + Math.cos(a) * r, LAKE.z + Math.sin(a) * r]; }, 'lake');
-    bed(4, () => branchPoint(Math.floor(this.rng() * 3), 70 + this.rng() * 330, (this.rng() * 2 - 1) * 6), 'river');
-    bed(3, () => { const a = this.rng() * 6.283, r = PIT.R * 0.42 * Math.sqrt(this.rng()); return [PIT.x + Math.cos(a) * r, PIT.z + Math.sin(a) * r]; }, 'pit');
+    bed(26, () => { const a = this.rng() * 6.283, r = LAKE.R * 0.85 * Math.sqrt(this.rng()); return [LAKE.x + Math.cos(a) * r, LAKE.z + Math.sin(a) * r]; }, 'lake');
+    bed(14, () => branchPoint(Math.floor(this.rng() * 3), 70 + this.rng() * 330, (this.rng() * 2 - 1) * 6), 'river');
+    bed(9, () => { const a = this.rng() * 6.283, r = PIT.R * 0.42 * Math.sqrt(this.rng()); return [PIT.x + Math.cos(a) * r, PIT.z + Math.sin(a) * r]; }, 'pit');
   }
 
   near(x, z) { return this.hashes[this.layer].get(hkey(Math.floor(x / HASH_CELL), Math.floor(z / HASH_CELL))) ?? NONE; }
@@ -247,10 +335,25 @@ class Geology {
         for (const f of fs) { if (!f.props.gpr) continue; const w = Math.hypot(f.R, h); if (far(f, x, z, w, 5)) continue; v += Math.abs(f.props.gpr) * f.grade * Math.exp(-f.depth / (pen * 3)) * k2(this.reff(f, x, z), w); }
         return Math.max(0, v * Math.exp(-Math.max(0, h - 1.5) / 6));
       }
+      case 'grav': {
+        let v = -1.5 + 4 * lith + 0.7 * this.lith2(x, z) + 0.5 * sm;   // regional gravity (mGal), then the bodies: mass ~ density contrast x size, a broad kernel, weaker the higher the instrument flies
+        for (const f of fs) {
+          const d = f.props.dens; if (!d) continue;
+          const z0 = f.depth + f.thick * 0.5 + h * 0.6, w = Math.hypot(f.R, z0 * 0.9); if (far(f, x, z, w, 7)) continue;
+          v += d * f.grade * ((f.R * Math.min(f.thick, 6)) / 40) * Math.pow(Math.min(1, (f.R * 0.8 + 1.5) / w), 1.4) * k15(this.reff(f, x, z), w);
+        }
+        return v;
+      }
       case 'seis': {
         let v = 2600 + 1800 * lith - 25 * this.bedrock(x, z) + 120 * sm;
         for (const f of fs) { if (!f.props.vel) continue; const z0 = f.depth + f.thick * 0.5, w = Math.hypot(f.R, z0 * 0.7); if (far(f, x, z, w, 5)) continue; v += f.props.vel * f.grade * Math.exp(-z0 / 25) * k2(this.reff(f, x, z), w); }
         return v;
+      }
+      case 'lidar': return lidarAt(x, z, out);
+      case 'sbes': case 'mbes': {   // depth = water surface - bed; backscatter: hard bed (rock) loud, mud quiet
+        const d = Math.max(0, waterLevelAt(x, z) - heightAt(x, z));
+        if (out) { out.depth = d; out.bs = -32 + 14 * lith - 2.5 * Math.min(8, d) / 8 + 3 * (fbm(x / 9, z / 9, 2, 311) - 0.5); }
+        return d;
       }
       default: return 0;
     }
@@ -273,6 +376,7 @@ class Geology {
       case 'gamma': v = 1 + 0.6 * (c.lith - 0.5); break;
       case 'ip': v = 2 + (d < c.bed ? 3 * (1 - c.lith) : 0.5); break;
       case 'seis': v = d < c.soil ? 350 : d < c.bed ? 700 + 900 * (d / c.bed) : c.vb; break;
+      case 'grav': v = d < c.soil ? 1.6 : 2.5 + 0.3 * c.lith; break;
       default: v = Math.log10(d < c.soil ? 80 : d < c.bed ? (d > c.wt ? 30 : 120) : 900 * Math.pow(10, c.lith - 0.5)); // res / emi in log10 ohm.m
     }
     for (const f of fs) {
@@ -284,6 +388,7 @@ class Geology {
         case 'gamma': v += (p.K / 1.5 + p.U / 3 + p.Th / 10) * g; break;
         case 'ip': v += p.ip * 1.4 * g; break;
         case 'seis': v += p.vel * 2 * g; break;
+        case 'grav': v += (p.dens ?? 0) * g; break;
         default: v += p.res * 1.6 * g;
       }
     }

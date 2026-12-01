@@ -42,6 +42,12 @@ export class Colliders {
     );
   }
 
+  /** take a collider made by addBox / addCircle / addDeck out of the world again (a parked aircraft that is boarded and flown away) */
+  remove(c) {
+    if (!c) return;
+    this.world.removeCollider(c, true); this.count--;
+  }
+
   /** walkable sloped rectangle {x,z centre, ux,uz unit dir, hl half length, hw half width, hA,hB surface heights} */
   addDeck(d) {
     const rise = d.hB - d.hA, run = 2 * d.hl;

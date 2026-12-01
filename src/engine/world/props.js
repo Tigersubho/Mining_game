@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
+import { placeProp } from './propInstances.js';
 
 // Procedural placeholder props. Everything draws into a Batch and registers
 // collision. When you provide .glb models these can be swapped one by one.
 
 const PHI = (ry) => -ry; // mesh yaw -> collider rot
 
-export function lamp(b, glow, col, x, z, y = heightAt(x, z), { h = 6, arm = 1.2, ry = 0, color = 0x4b5157 } = {}) {
-  b.cyl(x, y + h / 2, z, 0.07, 0.11, h, color, 6);
+export function lamp(b, glow, col, x, z, y = heightAt(x, z), { h = 8, arm = 1.2, ry = 0, color = 0x4b5157 } = {}) {
   const ax = Math.sin(ry) * arm, az = Math.cos(ry) * arm;
-  b.box(x + ax / 2, y + h, z + az / 2, Math.abs(ax) + 0.12, 0.1, Math.abs(az) + 0.12, color);
+  // the instanced model (propInstances.js: city arm lamp, or the armless park lamp) replaces the pole + arm boxes; the glow box, the lamp-pool record and the collider stay as they were
+  if (!(arm < 0.3 ? placeProp('park', x, y, z, ry, 1, h / 3.4, 1, color) : placeProp('lamp', x, y, z, ry, h / 6, h / 6, arm / 1.2, color))) {
+    b.cyl(x, y + h / 2, z, 0.07, 0.11, h, color, 6);
+    b.box(x + ax / 2, y + h, z + az / 2, Math.abs(ax) + 0.12, 0.1, Math.abs(az) + 0.12, color);
+  }
   glow.box(x + ax, y + h - 0.08, z + az, 0.5, 0.14, 0.34, 0xfff3c4, ry);
+  glow.lamps?.add({ x: x + ax, y: y + h - 0.2, z: z + az, color: 0xffe2a8, intensity: h < 4 ? 40 : 70, range: 16, onAt: 0.05, size: h < 4 ? 2.0 : 3.0 });   // (a lamp joins the shared lamp pool: glow sprite + a real light when it is among the nearest, see lampPool.js)
   col.addCircle(x, z, 0.2, -5, y + h);
 }
 
@@ -21,10 +26,14 @@ export function treeSmall(b, col, x, z, y = heightAt(x, z), s = 1) {
   col.addCircle(x, z, 0.3 * s, -5, y + 3);
 }
 
+import { addRow } from './seats.js';
 export function bench(b, col, x, z, ry = 0, y = heightAt(x, z)) {
-  b.box(x, y + 0.45, z, 1.8, 0.1, 0.5, 0x8a5a2b, ry);
-  b.box(x - Math.sin(ry) * 0.22, y + 0.8, z - Math.cos(ry) * 0.22, 1.8, 0.4, 0.08, 0x8a5a2b, ry);
-  for (const s of [-0.75, 0.75]) b.box(x + Math.cos(ry) * s, y + 0.22, z - Math.sin(ry) * s, 0.1, 0.44, 0.45, 0x333333, ry);
+  addRow(x, z, y, ry, 0.5, Math.cos(ry), -Math.sin(ry), [-0.45, 0.45]);                   // two places to sit, facing the way the bench faces
+  if (!placeProp('bench', x, y, z, ry)) {
+    b.box(x, y + 0.45, z, 1.8, 0.1, 0.5, 0x8a5a2b, ry);
+    b.box(x - Math.sin(ry) * 0.22, y + 0.8, z - Math.cos(ry) * 0.22, 1.8, 0.4, 0.08, 0x8a5a2b, ry);
+    for (const s of [-0.75, 0.75]) b.box(x + Math.cos(ry) * s, y + 0.22, z - Math.sin(ry) * s, 0.1, 0.44, 0.45, 0x333333, ry);
+  }
   col.addBox(x, z, 0.9, 0.3, PHI(ry), -5, y + 0.5, true);
 }
 
@@ -46,6 +55,7 @@ export function container(b, col, x, z, ry, color, y = heightAt(x, z), stack = 1
   const rib = new THREE.Color(c).multiplyScalar(0.78);
   for (let k = 0; k < stack; k++) {
     const yy = y + 1.2 + k * 2.4;
+    if (placeProp('container', x, y + k * 2.4, z, ry, 1, 1, 1, c)) continue;      // (the instanced model, tinted with the container colour)
     b.box(x, yy, z, 2.44, 2.4, 6.06, c, ry);
     // ribs
     for (let i = -5; i <= 5; i++) {
@@ -65,8 +75,10 @@ export function barrel(b, col, x, z, color = 0xd35400, y = heightAt(x, z)) {
 }
 
 export function jersey(b, col, x, z, ry, color = 0xcfcfc8, y = heightAt(x, z)) {
-  b.box(x, y + 0.4, z, 0.55, 0.8, 2.9, color, ry);
-  b.box(x, y + 0.55, z, 0.57, 0.12, 2.92, 0xff7a00, ry);
+  if (!(color === 0xcfcfc8 && placeProp('jersey', x, y, z, ry))) {       // (the model has the standard concrete colour; any other colour keeps the boxes)
+    b.box(x, y + 0.4, z, 0.55, 0.8, 2.9, color, ry);
+    b.box(x, y + 0.55, z, 0.57, 0.12, 2.92, 0xff7a00, ry);
+  }
   col.addBox(x, z, 0.28, 1.45, PHI(ry), -5, y + 0.8, true);
 }
 

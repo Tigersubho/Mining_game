@@ -1,0 +1,20 @@
+// Walk to a bench, press 1 to sit, 1 again to stand.   node tests/uat/sit_check.mjs <outdir>
+import { startServer, launch, openGame, waitReady, installHelpers, enter } from './lib.mjs';
+const OUT = process.argv[2] ?? '.';
+const server = await startServer(3165), browser = await launch(), errors = [];
+const page = await openGame(browser, server.url, { viewport: { width: 1100, height: 700 }, errors });
+await waitReady(page); try { await enter(page); } catch (e) { console.log('ENTER FAILED', errors.slice(0, 4).join(' | ').slice(0, 800)); process.exit(1); } await installHelpers(page);
+const ev = (fn, ...a) => page.evaluate(fn, ...a);
+const sim = (sec) => ev((sec) => { const g = window.__game; for (let t = 0; t < sec; t += 0.05) g.simulate(0.05); }, sec);
+const press = (code) => ev((c) => { const g = window.__game; g.input.keyDown(c); g.simulate(1 / 60); g.input.keyUp(c); g.simulate(1 / 60); }, code);
+await ev(() => window.__game.go(53.6, 178.9, 0, 1, 6)); await sim(1);
+console.log('prompt', JSON.stringify(await ev(() => window.__game.store.get().sit)));
+await press('Digit1'); await sim(1);
+console.log('seated', await ev(() => !!window.__game.player.seat), JSON.stringify(await ev(() => window.__game.store.get().sit)), await ev(() => window.__game.player.state));
+await ev(() => { const g = window.__game; g.player.camDist = 3.5; }); await sim(0.5);
+await page.screenshot({ path: `${OUT}/sit1.png` });
+await press('KeyW'); await sim(1); console.log('still seated after W', await ev(() => !!window.__game.player.seat));
+await press('Digit1'); await sim(1);
+console.log('stood', await ev(() => !window.__game.player.seat), JSON.stringify(await ev(() => { const p = window.__game.player.pos; return [p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2)]; })));
+console.log('errors', errors.filter((e) => !/favicon|WebGL|GPU stall|swiftshader/i.test(e)).slice(0, 3).join(' | '));
+await browser.close(); server.stop();

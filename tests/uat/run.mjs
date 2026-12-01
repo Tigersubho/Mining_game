@@ -217,7 +217,7 @@ const drv = await exec(page, () => {
   const p = car.follower.pose(); out.onRoute = Math.hypot(p.x - car.x, p.z - car.z) < 3;
   return out;
 });
-check('UAT-70', 'A mix of kinds of road vehicle (taxi, car, GMC, jeep, pickup, JCB) spread across the world', drv.road >= 14 && ['car', 'jcb', 'gmc', 'jeep', 'pickup', 'taxi'].every((k) => drv.kinds.includes(k)), `${drv.road} road vehicles (${drv.kinds})`);
+check('UAT-70', 'A mix of kinds of road vehicle (taxi, car, GMC, jeep, pickup, site truck) spread across the world', drv.road >= 14 && ['car', 'sitetruck', 'gmc', 'jeep', 'pickup', 'taxi'].every((k) => drv.kinds.includes(k)), `${drv.road} road vehicles (${drv.kinds})`);
 check('UAT-71', 'K takes the wheel of the nearest car (character hidden, vehicle gauge shown)', drv.entered && drv.hidden && !!drv.hud, `${drv.hud}`);
 check('UAT-72', 'The car accelerates to its defined speed, and boost is faster and drains the tank', drv.maxV > 12 && drv.boosted && drv.drain > 0.1, `max ${drv.maxV.toFixed(1)} m/s (top ${drv.topSpeed}), boost drain ${drv.drain.toFixed(2)}`);
 check('UAT-73', 'K steps out beside the car; the car parks, then drives home and rejoins its route', drv.stopped && drv.exited && drv.parked && drv.rejoined && drv.onRoute, `rejoined after ${drv.rejoinT.toFixed(0)} s`);// =================================================================== PLAYER MODEL + SUBMARINE MODEL
@@ -231,12 +231,10 @@ const mdl = await exec(page, () => {
   for (let i = 0; i < 150; i++) { g.simulate(1 / 60); sep = Math.max(sep, Math.abs(pp.legL.rotation.x - pp.legR.rotation.x)); minFoot = Math.min(minFoot, c.root.position.y - g.player.pos.y); }
   g.input.keyUp('KeyW');
   out.stride = sep; out.minFoot = minFoot;
-  const prop = g.world.sub.mesh.userData.prop; out.propParts = prop.children.length;
   return out;
 });
 check('UAT-74', 'The player is the low-poly character (the character .glb is switched off for now)', mdl.rigged, `low-poly ${mdl.rigged}`);
 check('UAT-75', 'The character animates: arms hang at idle, legs swing when walking, the body stays on the ground', mdl.armDrop > 0 && mdl.stride > 0.3 && mdl.minFoot > -0.25, `idle arms ${mdl.armDrop}, leg swing ${mdl.stride.toFixed(2)} rad, lowest ${mdl.minFoot.toFixed(2)}`);
-check('UAT-76', 'The submarine is the low-poly model with a propeller on its own pivot (the submarine .glb is switched off)', mdl.propParts >= 1, `${mdl.propParts} propeller parts`);
 // =================================================================== RENDER SWEEP: every angle, every place, no exception
 const sweep = await exec(page, () => {
   const g = window.__game, P = g.player;
@@ -260,7 +258,6 @@ check('UAT-77', 'The scene renders without an exception from every angle at 11 p
 check('UAT-78', 'The player character is visible from every camera angle', sweep.hiddenChar === 0, `${sweep.hiddenChar} frames hidden`);// =================================================================== PHASE 3: underwater
 const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
 // the dive base pier is walkable out over the lake
-const dive = await exec(page, () => { const w = window.__game.world; const sub = w.sub.sub.pos; return { subY: sub.y, sx: sub.x, sz: sub.z }; });
 await exec(page, () => { const g = window.__game; const D = { x: -453.7, z: 102.7 }, t = [-0.1736, 0.9848]; g.go(D.x + t[0] * 4, D.z + t[1] * 4, t[0], t[1], 100); });
 r = await exec(page, () => window.__game.run(8, ['KeyW']));
 check('UAT-40', 'The dive-base pier is walkable out over deep water', r.y > 1 && !r.swam && Math.hypot(r.x + 453.7, r.z - 102.7) > 40, `reached ${Math.hypot(r.x + 453.7, r.z - 102.7).toFixed(0)} m from the shore, y=${r.y.toFixed(1)}`);
@@ -297,41 +294,6 @@ const seabedMined = await exec(page, (n) => {
 }, bed);
 check('UAT-47', 'A diver can mine a seabed ore outcrop with the pickaxe', seabedMined === 1, `+${seabedMined}`);
 await exec(page, () => { const g = window.__game; g.input.keyDown('KeyF'); g.input.keyUp('KeyF'); g.simulate(1 / 60); });
-
-// submarine: board from the pier, drive, dive with trimmed ballast, sample, exit
-const sb = await exec(page, () => {
-  const g = window.__game, p = g.player, w = g.world;
-  g.go(-463.2, 156.9, 0, 1, 100); g.simulate(1 / 60);
-  g.input.keyDown('KeyV'); g.input.keyUp('KeyV'); g.simulate(1 / 60);
-  const boarded = !!p.vehicle;
-  const s0 = { ...w.sub.sub.pos };
-  g.input.keyDown('KeyW'); for (let i = 0; i < 480; i++) g.simulate(1 / 60); g.input.keyUp('KeyW');
-  const s1 = { ...w.sub.sub.pos }, moved = Math.hypot(s1.x - s0.x, s1.z - s0.z);
-  g.input.keyDown('KeyB'); g.input.keyUp('KeyB'); g.input.keyDown('KeyC');
-  for (let i = 0; i < 900; i++) g.simulate(1 / 60);
-  g.input.keyUp('KeyC');
-  for (let i = 0; i < 240; i++) g.simulate(1 / 60);
-  return { boarded, moved, depth: w.sub.sub.depth(), state: g.store.get().state, speedOk: w.sub.sub.speed() < 6, battery: w.sub.sub.battery };
-});
-check('UAT-48', 'You can board the submarine (V) and drive it', sb.boarded && sb.moved > 12, `moved ${sb.moved?.toFixed(1)} m`);
-check('UAT-49', 'The submarine dives with trimmed ballast and holds depth; HUD shows SUBMERSIBLE', sb.depth > 4 && sb.state === 'SUBMERSIBLE', `depth ${sb.depth?.toFixed(1)} m`);
-await new Promise((r2) => setTimeout(r2, 400));
-const subGauge = await exec(page, () => document.querySelector('.dive')?.textContent ?? '');
-check('UAT-50', 'Submersible gauge shows depth, pressure, battery and ballast', /SUBMERSIBLE/.test(subGauge) && /BATTERY/.test(subGauge) && /BALLAST/.test(subGauge), subGauge.replace(/\s+/g, ' ').slice(0, 70));
-await shot('07-submarine');
-const ss = await exec(page, () => {
-  const g = window.__game, w = g.world, sub = w.sub.sub;
-  const n = w.ore.nodes.find((q) => q.alive && q.y < -18 && Math.hypot(q.x + 485, q.z - 280) < 100);
-  if (!n) return { none: true };
-  sub.body.setTranslation({ x: n.x, y: n.y + 2.5, z: n.z - 4 }, true); sub.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
-  sub.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-  const before = g.store.get().ore;
-  for (let i = 0; i < 3; i++) { g.input.keyDown('KeyE'); g.input.keyUp('KeyE'); for (let k = 0; k < 30; k++) g.simulate(1 / 60); }
-  return { gained: g.store.get().ore - before, depth: sub.depth() };
-});
-check('UAT-51', 'The submarine sampling arm recovers deep ore', ss.gained === 1, JSON.stringify(ss));
-const ex = await exec(page, () => { const g = window.__game; g.input.keyDown('KeyV'); g.input.keyUp('KeyV'); g.simulate(1 / 60); return { out: !g.player.vehicle, vis: g.player.char.root.visible }; });
-check('UAT-52', 'V exits the submarine and the diver reappears', ex.out && ex.vis);
 
 // flooded open pit
 const pit = await exec(page, () => { const g = window.__game; g.go(117, -68, 0, 1, 200); const o = g.run(1.5, []); return { st: g.store.get().state, y: o.y }; });

@@ -4,7 +4,7 @@ const page = await openGame(browser, server.url, { viewport: { width: 800, heigh
 await waitReady(page);
 await page.click('.start .btn.primary'); await page.waitForSelector('.hud');
 const log = await page.evaluate(() => {
-  const g = window.__game, F = g.fleet, v = F.byId('tour-edge-2'), out = [];
+  const g = window.__game, F = g.fleet, v = F.byId('tour-mine-1'), out = [];
   g.player.teleport(-300, 5, 0); F.observer = { x: -300, z: 5 };
   const c = Math.cos(330 * Math.PI / 180), s = Math.sin(330 * Math.PI / 180);
   v.x = c * 110; v.z = s * 110; v.h = Math.PI; v.mode = 'driven'; v.speed = 0; F.release(v);

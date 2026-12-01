@@ -1,0 +1,3 @@
+/** first names of the game's women: they are drawn with long hair, a skirt and a lipstick mouth (agents/puppet.js `female`) */
+const FEMALE = new Set(['maya', 'sofia', 'priya', 'zara', 'leila', 'chloe', 'ines', 'hana', 'anika', 'nadia', 'isha', 'amara', 'elena', 'rosa', 'greta', 'lucia', 'mina', 'tara', 'nora', 'alma', 'selin', 'ada', 'vera', 'asha', 'lina', 'iris', 'bhavna', 'deepa', 'esha', 'gauri', 'indira', 'kavya', 'manisha', 'pooja', 'rhea', 'tanvi', 'vidya', 'xena', 'zoya', 'aditi', 'charu', 'fatima', 'meera', 'anita', 'divya', 'sunita', 'neha', 'anjali', 'lata']);
+export const isFemale = (name) => !!name && FEMALE.has(String(name).trim().split(/\s+/)[0].toLowerCase());

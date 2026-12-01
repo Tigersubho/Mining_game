@@ -28,6 +28,7 @@ export function planCrossing(x, z, tx, tz) {
   if (!lineWet(x, z, tx, tz)) return [];
   let best = null;
   for (const b of BRIDGES) {
+    if (b.ped) continue;
     const hl = b.length / 2;
     const ends = [[b.x - b.dirx * (hl + 6), b.z - b.dirz * (hl + 6)], [b.x + b.dirx * (hl + 6), b.z + b.dirz * (hl + 6)]];
     for (const [A, B] of [[ends[0], ends[1]], [ends[1], ends[0]]]) {

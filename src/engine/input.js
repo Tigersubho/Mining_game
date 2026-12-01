@@ -6,10 +6,7 @@ const ACTIONS = {
   map: ['KeyM', 'map'],
   help: ['KeyH', 'help'],
   scuba: ['KeyG', 'scuba'],
-  board: ['KeyV', 'board'],
   drive: ['KeyK', 'drive'],
-  sonar: ['KeyN', 'sonar'],
-  ballast: ['KeyB', 'ballast'],
   lights: ['KeyL', 'lights'],
   // geophysical survey
   tool: ['KeyQ', 'tool'],             // swap pickaxe <-> hand sensor
@@ -18,8 +15,15 @@ const ACTIONS = {
   saveAnom: ['KeyX', 'saveAnom'],     // SAVE LOCATION
   skipAnom: ['KeyT', 'skipAnom'],     // CONTINUE SURVEY
   droneOff: ['KeyO', 'droneOff'],     // DRONE OFF / RETURN TO CHARACTER
+  findings: ['KeyP', 'findings'],     // the FINDINGS / PROJECTS tab on the right
   callExc: ['KeyY', 'callExc'],       // call an excavator to the selected target
+  interact: ['KeyI', 'interact'],     // contextual SHMS interaction
+  shms1: ['Digit1', 'shms1'], shms2: ['Digit2', 'shms2'], shms3: ['Digit3', 'shms3'], shms4: ['Digit4', 'shms4'], shms5: ['Digit5', 'shms5'], shms6: ['Digit6', 'shms6'], // take an SHMS instrument in hand
+  shmsStow: ['Digit0', 'shmsStow'],   // empty hands (stow what you carry)
   closeUi: ['Escape', 'closeUi'],
+  clients: ['KeyJ', 'clients'],
+  photo: ['F7', 'photo'],               // PHOTO MODE: hide the HUD, hold the look (F6 still cycles looks)
+  timeOfDay: ['F6', 'timeOfDay'],       // cycle day / evening / night / auto       // the client messages (survey offers and jobs)
 };
 const HELD = { descend: ['KeyC', 'ControlLeft', 'ControlRight'], ascend: ['Space'] };
 const PAD_BUTTONS = { 0: 'jump', 2: 'swing', 3: 'equip' };
@@ -54,7 +58,7 @@ export class Input {
   attach(target = window) {
     const kd = (e) => {
       if (e.target?.tagName && /input|textarea|select/i.test(e.target.tagName)) return;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F6', 'F7'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.keyDown(e.code);
     };
     const ku = (e) => this.keyUp(e.code);

@@ -3,3 +3,17 @@ node_modules
 dist
 tests/uat/out
 
+
+# Local Netlify folder
+.netlify
+
+# original high-resolution 3D models (the game ships the reduced ones in public/models)
+/models_original/
+
+# downloaded source textures for scripts/assets/make_road_atlas.mjs (re-fetched on demand)
+/scripts/assets/_cache/
+
+# build output and generated graph
+/out/
+/graphify-out/
+.claude/settings.local.json

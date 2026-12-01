@@ -21,7 +21,10 @@ export class OreField {
   constructor(scene, spots, particles) {
     this.particles = particles; this.scene = scene;
     this.lastYield = 1;
-    this.nodes = spots.map(([x, z, type, y], i) => this.make(x, z, type, y, i));
+    // World props may still describe old prospecting areas, but they must not
+    // become collectible ore before a survey-guided excavation exposes them.
+    // `add()` below is the sole source of mineral nodes.
+    this.nodes = [];
     this.total = this.nodes.length;
   }
 

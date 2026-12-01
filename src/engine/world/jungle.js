@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addSeat } from './seats.js';
 import { SITES, WORLD_R, POOL_R } from '../config.js';
 import { clamp } from '../math.js';
 import { fbm, mulberry32 } from '../noise.js';
@@ -14,6 +15,9 @@ import { signMesh } from './textures.js';
 const HERO_SHARE = 0.3;
 const hash01 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 const GREENS = [0x2f7a2e, 0x3a8a34, 0x256326, 0x4a9a3a, 0x2b6f3c, 0x1f5a2a, 0x6a9f3a];
+
+/** the camp fire's point light, for the engine to switch on only when the player is near (adding / removing a light recompiles shaders, so it is toggled rarely) */
+export const CAMPFIRE = { light: null, x: 0, z: 0 };
 
 export function buildJungle(ctx) {
   const rng = mulberry32(777);
@@ -137,8 +141,11 @@ export function buildJungle(ctx) {
     ctx.glow.cone(cx0, y + 0.8, cz0, 0.28, 0.8, 0xffe08a, 6);
     const light = new THREE.PointLight(0xffa24a, 40, 26, 1.6);
     light.position.set(cx0, y + 1.6, cz0);
+    light.visible = false;                                   // (off until the player is near: the engine switches it with `CAMPFIRE`; a light that is off costs nothing in any shader)
+    CAMPFIRE.light = light; CAMPFIRE.x = cx0; CAMPFIRE.z = cz0;
     scene.add(light);
     ctx.updaters.push((dt, t) => { light.intensity = 36 + Math.sin(t * 13) * 5 + Math.sin(t * 7.3) * 4; });
+    ctx.glow.lamps?.add({ x: cx0, y: y + 1.1, z: cz0, color: 0xff9a3a, intensity: 32, range: 20, onAt: 0.03, size: 3.6, prio: 0.9, flick: 0.35 });   // the fire's glow sprite + a flickering pooled light (the camp's own light below only switches on when you are close)
     // tents
     for (let i = 0; i < 3; i++) {
       const a = 0.6 + i * 2.1;
@@ -159,6 +166,7 @@ export function buildJungle(ctx) {
     for (let i = 0; i < 4; i++) {
       const a = i * 1.57 + 0.4;
       const bx = cx0 + Math.cos(a) * 3.2, bz = cz0 + Math.sin(a) * 3.2;
+      addSeat(bx, bz, heightAt(bx, bz), Math.atan2(cx0 - bx, cz0 - bz), 0.5);
       B.cyl(bx, heightAt(bx, bz) + 0.25, bz, 0.35, 0.35, 0.5, 0x6a4a2a, 7);
       col.addCircle(bx, bz, 0.38, -5, heightAt(bx, bz) + 0.5, true);
     }

@@ -24,7 +24,19 @@ const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0, r1, h, n = 8) => new THREE.CylinderGeometry(r0, r1, h, n);
 const STEEL = 0x9aa2aa, DARK = 0x22262b, SCREEN = 0x5fe0c0;
 
-function screen(g, x, y, z, ry = 0) { add(g, box(0.12, 0.08, 0.02), M(SCREEN, { emissive: SCREEN }), x, y, z, 0, ry); }
+/**
+ * The glowing bits of the hardware (instrument screens, the rover's light bar, the drone's lens and nav lamps). Each is ONE shared material whose emissiveIntensity
+ * `setGearNight(glow)` changes (glow 0 day .. 1 night, `gearGlow(E.night)`): a uniform change only, so no shader recompile. HDR at night so the bloom picks them up.
+ */
+const GLOWS = [];
+const G = (color, day, night) => { const m = M(color, { emissive: color }); if (!GLOWS.some((q) => q.m === m)) GLOWS.push({ m, day, night }); return m; };
+let lastGlow = -1;
+export function setGearNight(glow) {
+  const k = Math.min(1, Math.max(0, glow)); if (Math.abs(k - lastGlow) < 0.004) return; lastGlow = k;
+  for (const q of GLOWS) q.m.emissiveIntensity = q.day + (q.night - q.day) * k;
+}
+
+function screen(g, x, y, z, ry = 0) { add(g, box(0.12, 0.08, 0.02), G(SCREEN, 0.45, 2.1), x, y, z, 0, ry); }
 
 const HAND = {
   // GPR: an orange antenna sled on a handle, pushed along the ground
@@ -84,6 +96,21 @@ const HAND = {
     add(g, box(0.04, 0.1, 0.04), M(DARK), 0, 0, 0.12);
     return g;
   },
+  // gravimeter: a boxy spring instrument on three short legs (only ever shown in the preview: it rides the rover or a plane)
+  grav() {
+    const g = new THREE.Group();
+    add(g, box(0.26, 0.22, 0.26), M(0xff8fd8), 0, -0.15, 0.1);
+    add(g, cyl(0.07, 0.07, 0.08, 10), M(DARK), 0, 0.0, 0.1);
+    for (const [x, z] of [[-0.12, -0.02], [0.12, -0.02], [0, 0.24]]) add(g, cyl(0.012, 0.012, 0.22, 5), M(STEEL, { metal: 0.8 }), x, -0.36, z);
+    return g;
+  },
+  // LiDAR: a black puck with a spinning green window (only ever shown in the preview: it is slung under the drone)
+  lidar() {
+    const g = new THREE.Group();
+    add(g, cyl(0.1, 0.12, 0.2, 14), M(DARK), 0, -0.15, 0.12); add(g, cyl(0.105, 0.105, 0.06, 14), M(0x7cf5a0, { emissive: 0x7cf5a0 }), 0, -0.12, 0.12);
+    add(g, box(0.2, 0.06, 0.16), M(0x2f3640), 0, -0.28, 0.12);
+    return g;
+  },
   // seismic: a sledgehammer source with a red geophone spike hanging off it
   seis() {
     const g = new THREE.Group();
@@ -106,6 +133,7 @@ export function createSensorPod(id, color) {
     case 'mag': add(g, cyl(0.06, 0.06, 0.55, 10), M(0xf2f4f6), 0, 0, 0, Math.PI / 2); add(g, cyl(0.065, 0.065, 0.06, 10), c, 0, 0, 0.28, Math.PI / 2); break;
     case 'emi': add(g, cyl(0.035, 0.035, 1.1, 8), M(0xf0f2f2), 0, 0, 0, 0, 0, Math.PI / 2); for (const s of [-1, 1]) add(g, cyl(0.07, 0.07, 0.12, 10), c, s * 0.55, 0, 0, 0, 0, Math.PI / 2); break;
     case 'gamma': add(g, box(0.36, 0.16, 0.2), M(0xe8c81a)); add(g, cyl(0.05, 0.05, 0.4, 10), M(DARK), 0, -0.1, 0, 0, 0, Math.PI / 2); break;
+    case 'lidar': add(g, cyl(0.1, 0.12, 0.22, 14), M(DARK)); add(g, cyl(0.105, 0.105, 0.06, 14), c, 0, -0.04, 0); add(g, box(0.26, 0.05, 0.2), M(0x2f3640), 0, -0.14, 0); break;
     case 'gpr': add(g, box(0.5, 0.12, 0.38), c); add(g, box(0.44, 0.03, 0.32), M(DARK), 0, -0.07, 0); break;
     default: add(g, box(0.34, 0.2, 0.26), c); add(g, cyl(0.03, 0.03, 0.3, 6), M(STEEL, { metal: 0.8 }), 0, -0.22, 0); break;
   }
@@ -127,10 +155,31 @@ export function createRover() {
     add(g, cyl(0.38, 0.38, 0.3, 10), M(0x1d1f22), x, 0.38, z, 0, 0, Math.PI / 2);
     add(g, cyl(0.2, 0.2, 0.32, 8), M(0x8a9097, { metal: 0.6 }), x, 0.38, z, 0, 0, Math.PI / 2);
   }
-  add(body, box(1.0, 0.06, 0.05), M(0xffd27a, { emissive: 0xffd27a }), 0, 0.85, 1.21); // light bar
+  add(body, box(1.0, 0.06, 0.05), G(0xffd27a, 0.25, 2.4), 0, 0.85, 1.21); // light bar (work bar: dull by day, hot at night)
   const mount = new THREE.Group(); mount.position.set(0, 0.45, 2.15); body.add(mount);
   g.userData.mount = mount;
   return g;
+}
+
+/**
+ * The drone's downward scan glow: a faint additive cone (apex at the sensor, opening down; teal) shown while it collects at night. `setScan(scan, k, agl, camDist)` sizes it to the
+ * height above ground and fades it out when the camera is close to it (the additive overdraw near the camera is capped). One mesh, one MeshBasicMaterial, no light.
+ */
+export function createScanGlow() {
+  const geo = new THREE.ConeGeometry(0.5, 1, 14, 1, true); geo.translate(0, -0.5, 0);          // apex at the origin, opening down to y = -1
+  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) col.fill(pos.getY(i) > -0.01 ? 1 : 0, i * 3, i * 3 + 3);   // bright at the sensor, black at the ground end
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  m.visible = false; m.frustumCulled = false; m.renderOrder = 6; m.name = 'scanGlow'; return m;
+}
+const SCAN_RGB = [0.16, 0.9, 0.75];
+export function setScan(scan, k, agl = 5, camDist = 99) {
+  if (!scan) return;
+  const near = Math.min(1, Math.max(0, (camDist - 1.5) / 5)), a = k * near * 0.22;
+  scan.visible = a > 0.004; if (!scan.visible) return;
+  const len = Math.min(60, Math.max(1.2, agl)) / 1.35, r = Math.min(8, 0.45 * Math.max(1, agl)) / 1.35;     // (the drone group is scaled 1.35)
+  scan.scale.set(r * 2, len, r * 2); scan.material.color.setRGB(SCAN_RGB[0] * a, SCAN_RGB[1] * a, SCAN_RGB[2] * a);
 }
 
 /** the survey drone: an X-frame quadcopter with skids and a sensor slung underneath. Front is +Z. */
@@ -140,7 +189,7 @@ export function createDrone() {
   add(frame, box(0.5, 0.16, 0.62), M(0x2b3138), 0, 0, 0);
   add(frame, box(0.32, 0.08, 0.3), M(0xf28c28), 0, 0.11, -0.05);
   add(frame, box(0.12, 0.08, 0.06), M(DARK), 0, -0.04, 0.33); // camera
-  add(frame, box(0.05, 0.05, 0.02), M(0x9fd6ff, { emissive: 0x6fb6ff }), 0, -0.04, 0.365);
+  add(frame, box(0.05, 0.05, 0.02), G(0x6fb6ff, 0.4, 1.8), 0, -0.04, 0.365);
   const rotors = [];
   for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
     const ax = sx * 0.62, az = sz * 0.62;
@@ -149,7 +198,7 @@ export function createDrone() {
     const rotor = new THREE.Group(); rotor.position.set(ax, 0.14, az); frame.add(rotor);
     add(rotor, box(0.62, 0.012, 0.05), M(0x15181b));
     add(rotor, cyl(0.33, 0.33, 0.01, 18), M(0xb8c4cc, { opacity: 0.18 }));
-    add(frame, box(0.04, 0.03, 0.03), M(sz > 0 ? 0xff3b3b : 0x3bff6b, { emissive: sz > 0 ? 0xff3b3b : 0x3bff6b }), ax, 0.02, az + sz * 0.08);
+    add(frame, box(0.04, 0.03, 0.03), G(sz > 0 ? 0xff3b3b : 0x3bff6b, 0.5, 1.6), ax, 0.02, az + sz * 0.08);
     rotors.push(rotor);
   }
   for (const s of [-1, 1]) {
@@ -160,6 +209,7 @@ export function createDrone() {
   add(frame, cyl(0.006, 0.006, 0.3, 4), M(DARK), 0, -0.22, 0); // the sling
   const mount = new THREE.Group(); mount.position.set(0, -0.42, 0); frame.add(mount);
   g.userData.mount = mount; g.userData.rotors = rotors; g.userData.frame = frame;
+  g.userData.scan = createScanGlow(); g.userData.scan.position.set(0, -0.42, 0); g.add(g.userData.scan);
   g.scale.setScalar(1.35);
   return g;
 }

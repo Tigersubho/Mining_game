@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import {
   DEG, LAND_Y, WATER_Y, BED_Y, POOL_R, ISLAND_R, RIVER_HALF, WORLD_R,
-  LAKE, RIDGE, GROTTO, BRANCHES, SECTOR_ANGLES, PIT, PADS,
+  LAKE, RIDGE, GROTTO, BRANCHES, SECTOR_ANGLES, PIT, PADS, CORRIDORS, HILLS,
 } from '../config.js';
 import { clamp, lerp, smoothstep } from '../math.js';
 import { noise2, fbm } from '../noise.js';
+import { hillAt } from './hills.js';
+export { hillAt };
 
 // ------------------------------------------------------------------ river
 const BR = BRANCHES.map((a, i) => ({
@@ -134,7 +136,16 @@ function rawHeight(x, z) {
   return h + detail;
 }
 
+/** the second map lives far away on the +x side of the same coordinate space (world/maps.js): its own height / water / region functions are plugged in here */
+export const MAP2_X0 = 10000;
+const map2 = { height: null, water: null, region: null };
+export const registerMap2Terrain = (f) => Object.assign(map2, f);
+export const inMap2 = (x) => x > MAP2_X0;
+/** past the edge of the map you are in? Map 1 is a round island (WORLD_R); Map 2 is a 5 km square centred on x = 20 000 (world/map2Terrain.js MAP2), closed by mountains */
+export const outOfWorld = (x, z, slack = 0) => (x > MAP2_X0 ? Math.max(Math.abs(x - 20000), Math.abs(z)) > 2460 + slack : Math.hypot(x, z) > WORLD_R + slack);
+
 export function heightAt(x, z) {
+  if (x > MAP2_X0) return map2.height ? map2.height(x, z) : 0;
   let h = rawHeight(x, z);
   for (const p of PADS) {
     const d = Math.hypot(x - p.x, z - p.z);
@@ -143,13 +154,27 @@ export function heightAt(x, z) {
       h = lerp(h, p.h, 1 - smoothstep(p.r, p.r + p.blend, d));
     }
   }
+  for (const c of CORRIDORS) {                                   // a levelled road bed: flat across the road, a smooth shoulder either side
+    if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
+    const P = c.pts; let best = Infinity, hs = 0;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = a[0] + dx * t - x, ez = a[1] + dz * t - z, d2 = ex * ex + ez * ez;
+      if (d2 < best) { best = d2; hs = a[2] + (b[2] - a[2]) * t; }
+    }
+    const d = Math.sqrt(best);
+    if (d < c.r + c.blend) h = lerp(h, hs, 1 - smoothstep(c.r, c.r + c.blend, d));
+  }
+  for (const t of HILLS) h = hillAt(h, t, x, z);                 // a ridge over a tunnel: always at least `height` metres above the track in the middle
   return h;
 }
+
 
 /** the open pit is flooded to this level (below the rim, above its floor) */
 export const PIT_WATER_Y = -6;
 /** surface height of the water body at (x,z) */
-export const waterLevelAt = (x, z) => (Math.hypot(x - PIT.x, z - PIT.z) < PIT.R + 2 ? PIT_WATER_Y : WATER_Y);
+export const waterLevelAt = (x, z) => (x > MAP2_X0 ? (map2.water ? map2.water(x, z) : -1e3) : Math.hypot(x - PIT.x, z - PIT.z) < PIT.R + 2 ? PIT_WATER_Y : WATER_Y);
 
 /** terrain cutouts (cave mouths). registerHole(fn(x,z) => floorY | null): the visual mesh AND the collision have a true hole there */
 const HOLES = [];
@@ -158,6 +183,7 @@ export function holeFloorAt(x, z) { for (const f of HOLES) { const y = f(x, z); 
 export const cellHeld = (x, z) => holeFloorAt(x, z) !== null;
 
 export function regionName(x, z) {
+  if (x > MAP2_X0) return map2.region ? map2.region(x, z) : 'The Highlands';
   const r = Math.hypot(x, z);
   if (r < POOL_R + 6) return 'Mining Haven Hub';
   if (lakeS(x, z) < 3) return 'Great Lake';

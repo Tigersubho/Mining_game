@@ -9,7 +9,7 @@
  *  rate       readings per second       drain  battery % per minute
  *  noise      1-sigma reading noise per channel, in the channel's unit
  */
-export const SENSOR_IDS = ['gpr', 'mag', 'gamma', 'emi', 'res', 'ip', 'seis'];
+export const SENSOR_IDS = ['gpr', 'mag', 'gamma', 'emi', 'res', 'ip', 'seis', 'grav', 'lidar', 'sbes', 'mbes'];
 
 export const SENSORS = {
   gpr: {
@@ -27,7 +27,7 @@ export const SENSORS = {
     footprint: { hand: 2.4, rover: 3.0, drone: 5.0 }, depth: 25, speed: 1.8, accuracy: 0.9, sensitivity: 0.85, rate: 10, drain: 2.2, product: 'TMI MAP',
   },
   gamma: {
-    id: 'gamma', name: 'Gamma Ray Spectrometer', short: 'GRS', css: '#c8e04a', color: 0xc8e04a,
+    multi: true, id: 'gamma', name: 'Gamma Ray Spectrometer', short: 'GRS', css: '#c8e04a', color: 0xc8e04a,
     channels: [
       { id: 'K', label: 'POTASSIUM', unit: '% K', mode: 'lin', digits: 2 },
       { id: 'U', label: 'URANIUM', unit: 'ppm eU', mode: 'lin', digits: 1 },
@@ -65,18 +65,57 @@ export const SENSORS = {
     detects: ['Layer thicknesses', 'Depth to bedrock', 'Fractures & faults', 'Rock stiffness (velocity)'],
     footprint: { hand: 4.2, rover: 4.6, drone: 0 }, depth: 30, speed: 0.6, accuracy: 0.8, sensitivity: 0.55, rate: 1.5, drain: 3.8, product: 'VELOCITY SECTION', noDrone: true,
   },
+  grav: {
+    id: 'grav', name: 'Gravimeter', short: 'GRAV', css: '#ff8fd8', color: 0xff8fd8,
+    channels: [{ id: 'bg', label: 'BOUGUER GRAVITY', unit: 'mGal', mode: 'asinh', digits: 2 }], noise: { bg: 0.045 },
+    desc: 'A delicate spring gravimeter: it feels the pull of buried mass. Heavy ore (iron, magnetite, nickel, tungsten, tin, copper sulphides) gives a gravity HIGH; voids, clay and graphite give a LOW. Too delicate to carry or fly on a drone: it rides the survey rover or a plane.',
+    detects: ['Heavy minerals (iron, magnetite, nickel, tungsten, tin)', 'Dense sulphide bodies', 'Voids and caves (gravity low)', 'Clay and light rock (gravity low)'],
+    footprint: { hand: 6.0, rover: 6.0, drone: 9.0 }, depth: 40, speed: 1.0, accuracy: 0.85, sensitivity: 0.6, rate: 3, drain: 4.0, product: 'BOUGUER GRAVITY MAP', noDrone: true, mounts: ['rover', 'plane2', 'plane6'],
+  },
+  lidar: {
+    multi: true, id: 'lidar', name: 'LiDAR Scanner', short: 'LIDAR', css: '#7cf5a0', color: 0x7cf5a0,
+    channels: [{ id: 'dsm', label: 'SURFACE HEIGHT (DSM)', unit: 'm', mode: 'lin', digits: 2 }, { id: 'dtm', label: 'BARE-EARTH HEIGHT (DTM)', unit: 'm', mode: 'lin', digits: 2 }], noise: { dsm: 0.08, dtm: 0.1 },
+    desc: 'A laser scanner slung under the drone: it fires thousands of pulses a second and times the echoes. The first return is the top of the trees (DSM), the last return is the ground under them (DTM). Gives a point cloud, a DEM, a DSM, a DTM and fine contours. It maps the SURFACE only: it sees no minerals, so it never raises anomalies.',
+    detects: ['Ground surface (DEM / DTM)', 'Tree and building heights (DSM)', 'Slopes, gullies and benches', 'Volumes for earthworks and road corridors'],
+    footprint: { hand: 0, rover: 0, drone: 1.2 }, depth: 0, speed: 1.5, accuracy: 0.95, sensitivity: 0.9, rate: 12, drain: 4.0, product: 'POINT CLOUD / DEM / DSM / DTM', mounts: ['drone'], noAnom: true,
+  },
+  sbes: {
+    id: 'sbes', name: 'Single-beam Echosounder', short: 'SBES', css: '#4fd0ff', color: 0x4fd0ff, water: true, noAnom: true,
+    channels: [{ id: 'depth', label: 'WATER DEPTH', unit: 'm', mode: 'lin', digits: 2 }], noise: { depth: 0.06 },
+    desc: 'One narrow acoustic beam straight down: it times the echo off the bed. Gives a depth profile along the track, nothing between the lines. Cheap, slow, and the bed must be under the transducer: it works only in water, from the survey boat or a submersible UAV.',
+    detects: ['Water depth along the track', 'Bed profile of lakes, river channels and pits', 'Hazards: shoals and drop-offs'],
+    footprint: { hand: 0, rover: 0, drone: 1.2, boat: 1.6 }, depth: 80, speed: 1.2, accuracy: 0.85, sensitivity: 0.7, rate: 8, drain: 2.5, product: 'DEPTH PROFILE / BATHYMETRY MAP', mounts: ['drone', 'boat'],
+  },
+  mbes: {
+    id: 'mbes', name: 'Multibeam Echosounder', short: 'MBES', css: '#2f86ff', color: 0x2f86ff, water: true, noAnom: true, multi: true,
+    channels: [{ id: 'depth', label: 'WATER DEPTH', unit: 'm', mode: 'lin', digits: 2 }, { id: 'bs', label: 'BACKSCATTER', unit: 'dB', mode: 'lin', digits: 1 }], noise: { depth: 0.03, bs: 0.8 },
+    desc: 'A fan of acoustic beams: one pass maps a swath of bed several times wider than the depth, with depth AND backscatter (hard rock and gravel return strongly, soft mud weakly). Gives a full bathymetric map and bed texture. Only in water: survey boat or submersible UAV.',
+    detects: ['Full bathymetric surface (swath)', 'Bed hardness from backscatter', 'Channel cuts, scour holes, submerged ridges'],
+    footprint: { hand: 0, rover: 0, drone: 6, boat: 9 }, depth: 80, speed: 1.4, accuracy: 0.95, sensitivity: 0.85, rate: 6, drain: 4.5, product: 'BATHYMETRY MAP + BACKSCATTER', mounts: ['drone', 'boat'],
+  },
 };
+
+/** can this instrument be fitted to this platform? (the gravimeter only rides the rover or a plane; ground-contact sensors never fly) */
+export function canMountOn(sensor, mode) {
+  const sd = SENSORS[sensor]; if (!sd || !MODES[mode]) return false;
+  if (mode === 'boat') return !!sd.mounts?.includes('boat');   // (the survey boat carries only the echosounders)
+  if (sd.mounts) return sd.mounts.includes(mode);
+  return !((mode === 'drone' || MODES[mode].plane) && sd.noDrone);
+}
 
 export const MODES = {
   hand: { id: 'hand', label: 'HAND MOUNTED', short: 'HAND', desc: 'Carry it. Walk any route; readings are logged as you move.', height: 1.0, speedMul: 1, quality: 1, drainMul: 1 },
   rover: { id: 'rover', label: 'ROVER MOUNTED', short: 'ROVER', desc: 'Drive a survey rover. Faster, continuous lines. Rough ground slows it, steep or wet ground stops it.', height: 0.7, speedMul: 4.5, quality: 1.15, drainMul: 0.8 },
   drone: { id: 'drone', label: 'DRONE MOUNTED', short: 'DRONE', desc: 'Fly it. Fastest coverage, wide footprint, but blurrier and weaker at height.', height: 12, speedMul: 7, quality: 0.8, drainMul: 0.6 },
+  boat: { id: 'boat', label: 'SURVEY BOAT', short: 'BOAT', desc: 'A survey boat appears on the water beside you. Board it (K) and sail slowly along lines: it is a survey platform, not transport (crawl speed).', height: 0, speedMul: 1.6, quality: 1.1, drainMul: 0.8 },
+  plane2: { id: 'plane2', label: 'TWO-SEATER PLANE', short: 'PLANE 2', desc: 'Bolt it under the two-seater: board the plane (K) and survey from the air. Very fast, very wide, but blurry: fly low and slow for sharp data.', height: 30, speedMul: 28, quality: 0.7, drainMul: 0.6, plane: true },
+  plane6: { id: 'plane6', label: 'SIX-SEATER PLANE', short: 'PLANE 6', desc: 'Bolt it under the six-seater: the widest swath of all, for regional surveys. Fly low for better data.', height: 30, speedMul: 34, quality: 0.65, drainMul: 0.5, plane: true },
 };
 
 /** footprint radius (m) of one reading for a platform at height h (m above ground) */
 export function footprint(sensor, mode, h = 0) {
-  const base = SENSORS[sensor].footprint[mode] || SENSORS[sensor].footprint.hand;
-  return mode === 'drone' ? base + h * 0.35 : base;
+  const base = SENSORS[sensor].footprint[MODES[mode]?.plane ? 'drone' : mode] || SENSORS[sensor].footprint.hand;   // (a submerged drone: footprint does not grow with height)
+  return mode === 'drone' ? base + h * 0.35 : MODES[mode]?.plane ? base * 1.6 + h * 0.5 : base;
 }
 
 /** colour ramps: [t, r, g, b] stops, t in 0..1 */
@@ -90,6 +129,10 @@ const RAMPS = {
   // seismic velocity: red = slow, blue = fast
   vel: [[0, 170, 20, 30], [0.2, 240, 110, 40], [0.4, 245, 220, 70], [0.6, 110, 215, 100], [0.8, 50, 150, 220], [1, 25, 40, 160]],
   hot: [[0, 8, 8, 12], [0.3, 110, 40, 20], [0.6, 235, 140, 30], [0.85, 255, 225, 120], [1, 255, 255, 245]],
+  // hypsometric tint: water-blue, lowland green, yellow, brown, rock grey, white
+  dem: [[0, 40, 90, 160], [0.12, 60, 140, 70], [0.35, 150, 190, 80], [0.55, 235, 215, 110], [0.75, 170, 120, 70], [0.9, 150, 140, 135], [1, 250, 250, 250]],
+  // bathymetry: shallow turquoise -> deep navy
+  bathy: [[0, 120, 235, 215], [0.25, 50, 170, 230], [0.55, 30, 100, 200], [0.8, 20, 50, 140], [1, 8, 12, 60]],
   gray: [[0, 0, 0, 0], [1, 255, 255, 255]],
   radar: [[0, 0, 0, 0], [0.5, 128, 128, 128], [1, 255, 255, 255]],
 };
@@ -106,7 +149,7 @@ export function lut(name) {
   }
   return (lutCache[name] = out);
 }
-export const RAMP_OF = { gpr: 'hot', mag: 'mag', gamma: 'turbo', emi: 'turbo', res: 'rainbow', ip: 'plasma', seis: 'vel' };
+export const RAMP_OF = { gpr: 'hot', mag: 'mag', gamma: 'turbo', emi: 'turbo', res: 'rainbow', ip: 'plasma', seis: 'vel', grav: 'turbo', lidar: 'dem', sbes: 'bathy', mbes: 'bathy' };
 
 const ASINH_MAX = Math.asinh(18);
 /**

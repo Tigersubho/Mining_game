@@ -1,3 +1,4 @@
+import { TERRAIN_SIZE } from '../config.js';
 import { SENSORS, lut, RAMP_OF, norm01, denorm, fmtValue } from './sensors.js';
 import { CELL } from './grid.js';
 import { heightAt, waterLevelAt } from '../world/terrain.js';
@@ -11,7 +12,7 @@ import { heightAt, waterLevelAt } from '../world/terrain.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const SENSOR_CSS = (id) => SENSORS[id].css;
 
-function niceStep(span, target = 6) {
+export function niceStep(span, target = 6) {
   const raw = span / target, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
   return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
 }
@@ -72,7 +73,7 @@ function smooth(t, n, passes) {
   }
   return a;
 }
-const SMOOTH_PASSES = { gamma: 4, gpr: 2, mag: 1, emi: 2, res: 2, ip: 2, seis: 2 };
+const SMOOTH_PASSES = { gamma: 4, gpr: 2, mag: 1, emi: 2, res: 2, ip: 2, seis: 2, grav: 3 };
 
 /** interpolated normalised values of a channel on the cells covering a view: Float32 (NaN = no data) */
 function cellsFor(S, sensor, chId, c0x, c0z, n) {
@@ -125,6 +126,7 @@ export function paintMap(cv, S, view, carrier) {
   // anomalies picked from this sensor
   g.font = '600 10px ui-monospace, Menlo, monospace';
   for (const a of S.anomalies) {
+    if (a.status && a.status !== 'active') continue;
     if (a.layer !== S.layer || a.sensor !== sensor || (view.ch !== 'ternary' && a.ch !== view.ch)) continue;
     const X = sx(a.x), Y = sz(a.z), r = clamp(Math.sqrt(a.area / Math.PI) / ext * W, 6, 40);
     g.strokeStyle = a.saved ? '#ffffff' : '#ffe14a'; g.lineWidth = 1.6; g.setLineDash(a.saved ? [] : [4, 3]);
@@ -134,6 +136,7 @@ export function paintMap(cv, S, view, carrier) {
   // saved locations, confirmed finds, excavations
   for (const e of S.excavations) { const X = sx(e.x), Y = sz(e.z); if ((e.layer ?? 'surface') !== S.layer) continue; g.strokeStyle = e.ok ? '#7dff9a' : '#c9c2b6'; g.lineWidth = 2; g.beginPath(); g.moveTo(X - 4, Y - 4); g.lineTo(X + 4, Y + 4); g.moveTo(X + 4, Y - 4); g.lineTo(X - 4, Y + 4); g.stroke(); }
   for (const w of S.waypoints) {
+    if (w.status === 'resolved' || w.status === 'dismissed') continue;
     const X = sx(w.x), Y = sz(w.z), tgt = S.target === w.id;
     g.fillStyle = w.confirmed === 'barren' ? '#8a8a8a' : w.sensor ? SENSOR_CSS(w.sensor) : '#fff'; g.strokeStyle = tgt ? '#fff' : '#000'; g.lineWidth = tgt ? 2.2 : 1.2;
     g.beginPath(); g.moveTo(X, Y - 8); g.lineTo(X + 6, Y); g.lineTo(X, Y + 8); g.lineTo(X - 6, Y); g.closePath(); g.fill(); g.stroke();
@@ -209,10 +212,11 @@ const SECTION = {
   res: { maxD: 18, title: 'RESISTIVITY SECTION (INVERTED)', ramp: 'rainbow', lo: 1, hi: 3.6, log: true, unit: 'ohm.m', fmt: (v) => Math.round(Math.pow(10, v)) },
   ip: { maxD: 15, title: 'CHARGEABILITY SECTION (INVERTED)', ramp: 'plasma', lo: 0, hi: 40, unit: 'mV/V', fmt: (v) => v.toFixed(0) },
   emi: { maxD: 7, title: 'CONDUCTIVITY-DEPTH IMAGE', ramp: 'turbo', lo: 0, hi: 2.6, log: true, unit: 'mS/m', fmt: (v) => Math.round(Math.pow(10, v)) },
+  grav: { maxD: 40, title: 'DENSITY MODEL (DEPTH ESTIMATE)', ramp: 'turbo', lo: 1.4, hi: 3.6, unit: 'g/cc', fmt: (v) => v.toFixed(2), blur: true },
   mag: { maxD: 30, title: 'SUSCEPTIBILITY MODEL (DEPTH ESTIMATE)', ramp: 'mag', lo: 0, hi: 12, unit: 'x1e-3 SI', fmt: (v) => v.toFixed(1), blur: true },
 };
 const profCache = new WeakMap();
-const lerpPos = (R, s) => {
+export const lerpPos = (R, s) => {
   let k = 1; while (k < R.length - 1 && R[k].s < s) k++;
   const a = R[k - 1], b = R[k], t = clamp((s - a.s) / Math.max(1e-6, b.s - a.s), 0, 1);
   return [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t];
@@ -262,7 +266,8 @@ function drawProfile(out, S, sensor, W, H) {
   if (sensor === 'gamma') { axisS(g, s0, span, xOf, H - 8); g.fillStyle = '#c8cdd2'; g.fillText('K / U / Th along the line: gamma rays only come from the top ~0.5 m', padL, H - 20); return; }
 
   // ---- section under the line
-  const cfg = SECTION[sensor], y0 = top + ph + 22, sh = H - y0 - 22, maxD = cfg.maxD;
+  const cfg = SECTION[sensor]; if (!cfg) { axisS(g, s0, span, xOf, H - 6); return; }   // (echosounders: the depth trace above is the whole product)
+  const y0 = top + ph + 22, sh = H - y0 - 22, maxD = cfg.maxD;
   g.fillStyle = '#c8cdd2'; g.font = '600 10px ui-monospace, Menlo, monospace'; g.fillText(cfg.title, padL, y0 - 7);
   const nc = Math.min(260, Math.max(20, Math.round(plotW / 2))), nr = Math.min(110, Math.round(sh / 2));
   const img = g.createImageData(nc, nr), D = img.data;
@@ -322,7 +327,7 @@ function liveSampler(S, sensor, h) {
     return (x, z) => { S.geo.measure('gamma', x, z, h, out); return [out.K, out.Th, out.U].map((v, i) => (st[i === 0 ? 0 : i === 1 ? 2 : 1].n ? norm01(sd.channels[i === 0 ? 0 : i === 1 ? 2 : 1], v, st[i === 0 ? 0 : i === 1 ? 2 : 1]) : clamp(v / [3, 18, 5][i], 0, 1))); };
   }
   const ch = sd.channels[0], st = S.chan(sensor, ch.id).stats;
-  const fallback = { mag: { bg: 30, sd: 12 }, emi: { bg: 12, sd: 3 }, gpr: { bg: 0.2, sd: 0.05 } }[sensor] ?? { bg: 0, sd: 1 };
+  const fallback = { mag: { bg: 30, sd: 12 }, emi: { bg: 12, sd: 3 }, gpr: { bg: 0.2, sd: 0.05 }, lidar: { bg: 6, sd: 3 } }[sensor] ?? { bg: 0, sd: 1 };
   return (x, z) => { let v = S.geo.measure(sensor, x, z, h); if (ch.mode === 'log') v = Math.log10(v); return norm01(ch, v, st.n ? st : fallback); };
 }
 
@@ -368,6 +373,7 @@ export function paintScanner(cv, S, now) {
   g.beginPath(); g.moveTo(c - R, c); g.lineTo(c + R, c); g.moveTo(c, c - R); g.lineTo(c, c + R); g.stroke();
   // saved / detected anomalies in range
   for (const a of S.anomalies) {
+    if (a.status && a.status !== 'active') continue;
     const u = (a.x - d.x) / gr, v = (a.z - d.z) / gr; if (u * u + v * v > 1) continue;
     g.strokeStyle = a.saved ? '#ffffff' : '#ffe14a'; g.lineWidth = 2; g.beginPath(); g.arc(c + u * R, c + v * R, 6 + a.intensity / 12, 0, 7); g.stroke();
   }
@@ -482,7 +488,7 @@ function tileBitmap(t, rgb) {
 
 /** the part of the world a layer's map should show: { cx, cz, extent } */
 export function layerView(S, layer) {
-  if (!layer.startsWith('cave')) return { cx: 0, cz: 0, extent: 1700 };
+  if (!layer.startsWith('cave')) return { cx: 0, cz: 0, extent: TERRAIN_SIZE };
   const fl = S.world.caves[+layer.slice(4)].floors;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const r of fl) { x0 = Math.min(x0, r.x - r.hx); x1 = Math.max(x1, r.x + r.hx); z0 = Math.min(z0, r.z - r.hz); z1 = Math.max(z1, r.z + r.hz); }
@@ -505,7 +511,7 @@ export function paintWorld(cv, S, o) {
       c.fillStyle = '#1b2027'; c.fillRect(0, 0, W, H);
       c.fillStyle = '#4a5059'; for (const r of cave.floors) c.fillRect(sx(r.x - r.hx), sz(r.z - r.hz), r.hx * 2 * k + 0.6, r.hz * 2 * k + 0.6);
       c.fillStyle = '#9aa1ab'; c.font = '600 11px ui-monospace, Menlo, monospace'; c.textAlign = 'left'; c.fillText('PORTAL', sx(cave.segments[0].x0) - 4, sz(cave.segments[0].z0) - 12);
-    } else if (o.base) { const B = 1700; c.imageSmoothingEnabled = true; c.drawImage(o.base, sx(-B / 2), sz(-B / 2), B * k, B * k); }
+    } else if (o.base) { const B = TERRAIN_SIZE; c.imageSmoothingEnabled = true; c.drawImage(o.base, sx(-B / 2), sz(-B / 2), B * k, B * k); }
   };
   const tilesOf = (id) => SENSORS[id].channels.flatMap((ch) => { const chan = S.channels.get(`${prefix}${id}.${ch.id}`); return chan ? [...chan.tiles.values()] : []; });
   const sensors = [...o.sensors].filter((id) => SENSORS[id]);
@@ -534,11 +540,13 @@ export function paintWorld(cv, S, o) {
 
   // what was found
   for (const a of S.anomalies) {
+    if (a.status && a.status !== 'active') continue;
     if (a.layer !== layer || !o.sensors.has(a.sensor)) continue;
     const X = sx(a.x), Y = sz(a.z), r = Math.max(5, Math.min(28, Math.sqrt(a.area / Math.PI) * k));
     g.strokeStyle = a.saved ? '#ffffff' : SENSORS[a.sensor].css; g.lineWidth = 1.6; g.beginPath(); g.arc(X, Y, r, 0, 7); g.stroke();
   }
   for (const w of S.waypoints) {
+    if (w.status === 'resolved' || w.status === 'dismissed') continue;
     if ((w.layer ?? 'surface') !== layer) continue;
     const X = sx(w.x), Y = sz(w.z);
     g.fillStyle = w.confirmed === 'barren' ? '#8a8a8a' : w.sensor ? SENSORS[w.sensor].css : '#fff'; g.strokeStyle = S.target === w.id ? '#fff' : '#000'; g.lineWidth = S.target === w.id ? 2.2 : 1.2;

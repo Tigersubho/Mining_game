@@ -1,8 +1,10 @@
 import { makePath, offsetPoints, outAndBack, chaikin, roundCorners } from './path.js';
 import { CITY_GRID } from '../world/city.js';
-import { routeById, MUD_LOOP, NETWORK } from '../world/layout.js';
+import { routeById, MUD_LOOP, NETWORK, HIGHWAY2, EXPRESSWAY_ROUTE } from '../world/layout.js';
+import { EXP6 } from '../world/highways.js';
+import { XS2, ZS2, GATE2 } from '../world/city2Grid.js';   // (the inner loop: the middle four streets of the 5 x 5 town)
 import { branchPoint } from '../world/terrain.js';
-import { consLoc, polar, LAKE, DIVE, DEG, HUB_RING, HUB_BRIDGE, ISLAND_R, SITES } from '../config.js';
+import { consLoc, polar, LAKE, DIVE, DEG, HUB_RING, HUB_BRIDGE, ISLAND_R, WORLD_R } from '../config.js';
 import { SPECS } from './drive.js';
 
 const { XS, XW, ZS, ZW } = CITY_GRID;
@@ -56,20 +58,21 @@ const R_F = rect([XS[0], ZS[3]], [XS[6], ZS[3]], [XS[6], ZS[4]], [XS[0], ZS[4]])
 const R_G = rect([XS[2], ZS[4]], [XS[4], ZS[4]], [XS[4], ZS[5]], [XS[2], ZS[5]]);
 
 /**
- * The whole fleet. 15 resident road vehicles + 12 long-distance tourers + 1 boat. Every route is a CLOSED loop, so nothing ever spawns or vanishes.
- *  4 taxis (city only)  5 private cars (city only)  1 GMC Sierra (city <-> mine)  2 safari jeeps (jungle mud loop)
- *  2 pickups + 1 JCB (mining area)
+ * The whole fleet of MAP 1. 7 resident road vehicles + 12 long-distance cars + the farm tractors + 1 boat (Map 1 was thinned out by about 37 %: it had
+ * 27 cars, taxis and trucks before, now 17; Map 2's traffic is recycled instead, see agents/trafficMap2.js). Every route is a CLOSED loop, so nothing ever spawns or vanishes.
+ *  1 taxi + 1 police car + 1 private car (city only)  1 GMC Sierra (city <-> mine)  1 safari jeep (jungle mud loop)  1 pickup + 1 site truck (mining area)
+ *  2 tourers (city -> jungle edge, city -> mine)  2 ring-road cars  3 intercity cars  3 expressway cars
  */
 export function buildFleet() {
   const defs = [];
-  const add = (d) => { const path = makePath(d.loop, true); defs.push({ ...d, path, stops: d.stopIds ? stopsOn(path, d.stopIds, d.dwell ?? 4, d.within ?? 12) : [] }); };
+  const add = (d) => { const path = makePath(d.loop, true); defs.push({ ...d, vmax: Math.min(d.vmax, SPECS[d.kind]?.top ?? d.vmax), path, stops: d.stopIds ? stopsOn(path, d.stopIds, d.dwell ?? 4, d.within ?? 12) : [] }); };
 
   // taxis
   add({ id: 'taxi-1', kind: 'taxi', category: 'taxi', vmax: 9, seats: 3, phase: 0.0, loop: cityLoop(R_A), stopIds: ALL_TAXI_STOPS });
-  add({ id: 'taxi-2', kind: 'taxi', category: 'taxi', vmax: 9, seats: 3, phase: 0.35, loop: cityLoop(R_B), stopIds: ALL_TAXI_STOPS });
-  add({ id: 'taxi-3', kind: 'taxi', category: 'taxi', vmax: 9, seats: 3, phase: 0.6, loop: cityLoop(R_C, true), stopIds: ALL_TAXI_STOPS });
-  // private cars: two stay in the city ...
-  [[R_D, false, 0.1], [R_G, false, 0.3]].forEach(([r, rev, ph], i) =>
+  // one police patrol car round the whole grid (the city is kept quiet: fewer cars means less to simulate)
+  add({ id: 'police-1', kind: 'police', category: 'police', vmax: 7.4, seats: 0, phase: 0.12, loop: cityLoop(R_F) });
+  // private car: one stays in the city ...
+  [[R_D, false, 0.1]].forEach(([r, rev, ph], i) =>
     add({ id: `car-${i + 1}`, kind: 'car', category: 'private', vmax: 8 + (i % 3), seats: 0, phase: ph, loop: cityLoop(r, rev) }));
   // ... and the GMC Sierra commutes city -> hub roundabout -> mine -> hub -> city ...
   const avenue = [[0, 100], [0, 80], [0, 62], ...spoke(90, HUB_BRIDGE.to + 6, HUB_RING, 8)]; // down the avenue, over the hub bridge, onto the roundabout
@@ -80,11 +83,10 @@ export function buildFleet() {
   const mudRoad = routeById('mud-loop').pts.slice(0, MUD_LOOP.length * 6); // the road's own curve, closed (it repeats its first points)
   const mud = (rev) => chaikin(offsetPoints(rev ? [...mudRoad].reverse() : mudRoad, 1.2, true), true, 1);
   add({ id: 'jeep-1', kind: 'jeep', category: 'safari', vmax: 7, seats: 3, phase: 0, loop: mud(false), stopIds: ['safari_trail', 'safari_camp', 'safari_temple'], dwell: 5, within: 30 });
-  add({ id: 'jeep-2', kind: 'jeep', category: 'safari', vmax: 7, seats: 3, phase: 0.5, loop: mud(true), stopIds: ['safari_trail', 'safari_camp', 'safari_temple'], dwell: 5, within: 30 });
-  // mining area: two pickups + a JCB backhoe
+  // mining area: two pickups + a site truck
   const axis = [consLoc(50, 0), consLoc(62, 0), consLoc(72, 0), consLoc(80, 0)];
   add({ id: 'pickup-1', kind: 'pickup', category: 'mining', vmax: 8, seats: 2, phase: 0, loop: chaikin(outAndBack(axis, 3.0), true, 2), stopIds: ['mine_yard', 'mine_gate', 'mine_rim'], dwell: 4, within: 9 });
-  add({ id: 'jcb', kind: 'jcb', category: 'mining', vmax: 3.2, seats: 0, phase: 0.2, loop: chaikin(outAndBack(routeById('cons-nodeN').pts, 1.7), true, 2) });
+  add({ id: 'sitetruck-1', kind: 'sitetruck', category: 'mining', vmax: 3.2, seats: 0, phase: 0.2, loop: chaikin(outAndBack(routeById('cons-nodeN').pts, 1.7), true, 2) });
 
   // ---- long-distance traffic: mixed cars on the highways that reach the whole world (out and back, right-hand lane)
   const rid = (id, rev = false) => { const p = routeById(id).pts; return rev ? [...p].reverse() : p; };
@@ -96,21 +98,14 @@ export function buildFleet() {
   const toJungle = [...avenue, ...arc(HUB_RING, 90, 210, 10), ...spoke(210, HUB_RING, HUB_BRIDGE.to, 8), ...trailEdge.slice(1)];
   const toMine = toMine0;
   const mineRun = [...toMine, consLoc(70, 0), consLoc(78, 0)];
-  // river landing -> temple, all on the jungle trail. The temple has solid stairs, so the jeep turns round at the edge of the temple pad
-  const TP = SITES.temple, TR = 30;
-  const jungleTrail = []; for (const p of rid('trail-landing')) { jungleTrail.push(p); if (Math.hypot(p[0] - TP[0], p[1] - TP[1]) < TR) break; }
   const tour = (id, kind, route, phase) => {
     const sp = SPECS[kind];
     add({ id, kind, category: 'tour', vmax: sp.cruise * 1.6, seats: kind === 'taxi' ? 3 : 0, phase, loop: chaikin(outAndBack(route, 0.9), true, 1) });
   };
   tour('tour-edge-1', 'taxi', toJungle, 0);
-  tour('tour-edge-2', 'car', toJungle, 0.5);
   tour('tour-mine-1', 'car', mineRun, 0.3);
-  tour('tour-jungle-1', 'jeep', jungleTrail, 0.2);
 
-  // ---- hauler trucks: the dump trucks and the mixer that used to stand idle on the site now work the haul roads all day
-  add({ id: 'hauler-1', kind: 'pickup', category: 'mining', vmax: 8, seats: 2, phase: 0.35, loop: chaikin(outAndBack(routeById('cons-south').pts, 3.0), true, 2), stopIds: ['mine_gate'], dwell: 4, within: 14 });
-  add({ id: 'hauler-2', kind: 'pickup', category: 'mining', vmax: 8, seats: 2, phase: 0.8, loop: chaikin(outAndBack([...routeById('cons-north').pts].reverse(), 3.0), true, 2), stopIds: ['mine_gate'], dwell: 4, within: 14 });
+  // (the two hauler trucks that worked the haul roads are gone: the pit area has just the one pickup and the site truck)
 
   // ---- a tractor on every farm, working the rows in a serpentine and coming back along the edge of the field block
   NETWORK.farms.forEach((farm, i) => add({ id: `tractor-${i + 1}`, kind: 'tractor', category: 'farm', vmax: SPECS.tractor.cruise, seats: 0, phase: (i * 0.37) % 1, loop: chaikin(farm.rows, true, 2) }));
@@ -122,8 +117,26 @@ export function buildFleet() {
     if (b0 && b1 && b2 && city.length && jungle.length && cons.length) {
       const loop = join(city, [b1.minus, b1.plus], jungle, [b2.minus, b2.plus], cons, [b0.minus, b0.plus, city[0]]);
       const ring = (id, kind, phase) => add({ id, kind, category: 'tour', vmax: SPECS[kind].cruise * 1.7, seats: kind === 'taxi' ? 3 : 0, phase, loop: chaikin(offsetPoints(loop, 1.7, true), true, 1) });
-      ring('ring-car-1', 'car', 0.05); ring('ring-pickup-1', 'pickup', 0.38); ring('ring-car-2', 'car', 0.7);
+      ring('ring-car-1', 'car', 0.05); ring('ring-pickup-1', 'pickup', 0.55);
     }
+  }
+
+  // ---- the intercity cars: three cars that run City 2 <-> City 1 on the highway (over the ring-A bridge) and circle City 2's streets at the far end.
+  //      They start spread out round City 2 and drive there and back for ever.
+  if (HIGHWAY2.a && HIGHWAY2.b) {
+    const cx = (XS2[2]), cz = ZS2[2], town = [[XS2[1], cz], [cx - 7, cz + 4], [cx + 7, cz + 4], [cx + 7, cz - 4], [cx - 7, cz - 4]];   // along the main avenue and round the roundabout island
+    const hwy = join(HIGHWAY2.a.pts, HIGHWAY2.b.pts), inTown = [GATE2.join, ...town];                    // (the highway has two lanes each way: they keep to the inner lane; inside Guwahati the 7 m streets need the middle of the lane)
+    const laneLoop = () => [...offsetPoints(hwy, 2.2), ...offsetPoints(inTown, 0.9), ...offsetPoints([...inTown].reverse(), 0.9), ...offsetPoints([...hwy].reverse(), 2.2)];
+    [['inter-1', 'car'], ['inter-2', 'taxi'], ['inter-4', 'pickup']].forEach(([id, kind], k) => {
+      add({ id, kind, category: 'intercity', vmax: SPECS[kind].cruise * 1.6, seats: kind === 'taxi' ? 3 : 0, phase: 0.42 + k * 0.035, loop: roundCorners(laneLoop(), 4.5, true, 4) });   // (rounded corners that stay on the asphalt of City 2's streets)
+    });
+  }
+
+  // ---- the expressway: cars and pickups run its whole length (and back) in the three lanes, turning round short of the tunnel
+  if (EXPRESSWAY_ROUTE.route) {
+    const route = EXPRESSWAY_ROUTE.route.pts.filter((p) => Math.hypot(p[0], p[1]) < WORLD_R - 40).slice(0, -12);   // (the traffic stays on the island: the road goes on beyond the map's edge, where nothing can follow)
+    [['exp-1', 'car', 0], ['exp-2', 'pickup', 1], ['exp-3', 'car', 2]].forEach(([id, kind, lane], k) =>
+      add({ id, kind, category: 'expressway', vmax: SPECS[kind].cruise * (1.5 + lane * 0.12), seats: kind === 'taxi' ? 3 : 0, phase: 0.05 + k * 0.3, loop: chaikin(outAndBack(route, EXP6.laneCentre(lane)), true, 1) }));
   }
 
   // the river boat: hub quay -> jungle landing -> dive-base pier, and back again

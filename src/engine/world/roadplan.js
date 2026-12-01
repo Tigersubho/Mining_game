@@ -1,5 +1,5 @@
 import { heightAt, waterLevelAt, riverS } from './terrain.js';
-import { PIT, SITES, DIVE, RIDGE, WORLD_R, DEG, consLoc, ISLAND_R, POOL_R } from '../config.js';
+import { PIT, SITES, DIVE, RIDGE, WORLD_R, DEG, consLoc, ISLAND_R, POOL_R, CITY2 } from '../config.js';
 
 /**
  * Road routing over the real terrain. A 16 m grid of the world is built once (heights, slopes, no-go zones: water, rivers, the city,
@@ -25,7 +25,7 @@ export function cityWedge(x, z, pad = 0) {
 function zones() {
   const [mx, mz] = SITES.mine, [cx, cz] = SITES.camp, [tx, tz] = SITES.temple;
   return {
-    discs: [[0, 0, 62], [cx, cz, 34], [tx, tz, 40], [mx, mz, 34], [PIT.x, PIT.z, PIT.R + 16], [DIVE.x, DIVE.z, 40], [RIDGE.mouth.x, RIDGE.mouth.z, 38]],
+    discs: [[0, 0, 62], [cx, cz, 34], [tx, tz, 40], [mx, mz, 34], [PIT.x, PIT.z, PIT.R + 16], [DIVE.x, DIVE.z, 40], [RIDGE.mouth.x, RIDGE.mouth.z, 38], [CITY2.x, CITY2.z, 178]],
     // the Ridge Mine's hillside (the cave runs east from its portal) and the construction compound (f along the sector axis, l across it)
     rects: [[RIDGE.mouth.x - 34, RIDGE.mouth.z - 92, RIDGE.mouth.x + 184, RIDGE.mouth.z + 92]],
     compound: { f0: 34, f1: 168, l: 98 },

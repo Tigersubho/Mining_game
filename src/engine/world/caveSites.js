@@ -47,6 +47,8 @@ export function decorate(c, def, B, G) {
 }
 
 const ROCK = [0x4d4944, 0x57524b, 0x44403b];
+/** a lamp that is lit only while the player is underground: a little bulb in the glow batch and a pooled cave lamp */
+export function caveLamp(G, x, y, z, o = {}) { G.box(x, y + 0.15, z, 0.3, 0.2, 0.3, o.color ?? 0xffe2a8); return G.lamps?.add({ cave: true, ...o, x, y, z }) ?? null; }
 const ALGAE = [0x39463a, 0x435240, 0x2f3b2d];
 
 /**
@@ -98,20 +100,30 @@ function makeSite(def) {
         for (let x = mx - 6; x < mx + 148; x += 6) { // timber supports + lamps along the main adit
           for (const s of [-1, 1]) B.box(x, f + h / 2, mz + s * 2.65, 0.32, h, 0.32, 0x6b4a2b);
           B.box(x, f + h - 0.2, mz, 0.36, 0.36, 6, 0x6b4a2b);
-          if ((x - mx) % 12 === 0) G.box(x, f + h - 0.5, mz + 2.4, 0.5, 0.18, 0.5, 0xffe2a8);
+          if ((x - mx) % 12 === 0) { G.box(x, f + h - 0.5, mz + 2.4, 0.5, 0.18, 0.5, 0xffe2a8); caveLamp(G, x, f + h - 0.7, mz + 2.2, { color: 0xffd9a0, intensity: 26, range: 14, size: 2.2, flick: 0.06 }); }
         }
         for (let x = mx - 9; x < mx + 150; x += 1.6) B.box(x, f + 0.06, mz, 0.22, 0.12, 2.2, 0x4a3a28);
         for (const s of [-1, 1]) B.box(mx + 70.5, f + 0.15, mz + s * 0.7, 159, 0.1, 0.1, 0x9aa0a6);
         B.box(mx + 48, f + 0.8, mz, 2.2, 0.9, 1.4, 0x8a4a2a); B.box(mx + 48, f + 1.3, mz, 2.0, 0.2, 1.2, 0x2f8f6b); // ore cart
         for (const s of [-1, 1]) B.box(mx - 9, f + 2.4, mz + s * 3.6, 0.9, 5, 0.9, 0x8d8a82); // portal posts + lintel + sign
         B.box(mx - 9, f + 4.9, mz, 1.0, 0.9, 8.4, 0x8d8a82);
+        for (const s of [-1, 1]) { G.box(mx - 9.6, f + 5.6, mz + s * 3.6, 0.3, 0.24, 0.3, 0xfff1c0); G.lamps?.add({ x: mx - 9.8, y: f + 5.4, z: mz + s * 3.6, color: 0xffe2a8, intensity: 60, range: 20, onAt: 0.05, size: 3 }); }   // the portal lamps (the night street-lamp kind: they are for the outside)
         const sign = signMesh([{ text: 'RIDGE MINE', size: 130 }, { text: 'HEADLAMP REQUIRED', size: 62, color: '#ffffff' }], 6, 1.9, { w: 1024, h: 324, bg: '#1a1d22' });
         sign.position.set(mx - 9.6, f + 4.9, mz); sign.rotation.y = -Math.PI / 2;
         scene.add(sign);
       } else {
         for (let x = mx + 6; x < mx + 80; x += 10) B.cyl(x, f + h / 2, mz + (x % 20 ? 1.6 : -1.6), 0.45, 0.6, h, 0x4a4f40, 7); // rock pillars
-        for (let x = mx + 3; x < mx + 80; x += 15) G.sph(x, f + h - 0.6, mz + 2.2, 0.22, 0x9fe8ff, 1, 1, 1, 0); // glow-worm lamps
+        for (let x = mx + 3; x < mx + 80; x += 15) { G.sph(x, f + h - 0.6, mz + 2.2, 0.22, 0x9fe8ff, 1, 1, 1, 0); caveLamp(G, x, f + h - 0.8, mz + 2.2, { color: 0x9fe8ff, intensity: 18, range: 11, size: 1.8, flick: 0.22 }); } // glow-worm lamps
       }
+      // a hanging lamp every 14 m along every gallery and in the corners of the chambers (cave lamps: lit only underground, see lampPool.js)
+      def.segments((x0, z0, x1, z1, w) => ({ x0: mx + x0, z0: mz + z0, x1: mx + x1, z1: mz + z1, w })).forEach((sg, i) => {
+        const len = Math.hypot(sg.x1 - sg.x0, sg.z1 - sg.z0), n = Math.max(1, Math.floor(len / 14));
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n, x = sg.x0 + (sg.x1 - sg.x0) * t, z = sg.z0 + (sg.z1 - sg.z0) * t;
+          if (i === 0 && def.decor === 'mine') continue;                       // (the main adit has its timber-support lamps)
+          caveLamp(G, x, f + h - 0.5, z, { color: def.decor === 'grotto' ? 0x9fe8ff : 0xffd9a0, intensity: def.decor === 'grotto' ? 18 : 24, range: sg.w >= 15 ? 18 : 13, size: 2, flick: def.decor === 'grotto' ? 0.2 : 0.06 });
+        }
+      });
       // the ore is no longer fixed: gameplay/mineralSpread.js re-rolls it every 15 minutes (so no oreSpots here); the cave is dressed instead
       decorate(c, def, B, G);
     },

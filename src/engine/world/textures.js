@@ -10,7 +10,7 @@ export function windowTexture() {
   g.fillRect(0, 0, 256, 256);
   for (let j = 0; j < 4; j++) {
     for (let i = 0; i < 4; i++) {
-      const lit = rng() < 0.16;
+      const lit = (rng(), false);   // (no baked-in yellow windows: which windows glow is decided at night by the shader, see windowLight.js)
       const x = i * 64 + 11, y = j * 64 + 13, w = 42, h = 38;
       g.fillStyle = lit ? '#ffe7a0' : rng() < 0.5 ? '#5f7d98' : '#4a647c';
       g.fillRect(x, y, w, h);
@@ -29,6 +29,18 @@ export function windowTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+/** the same windows at night: a warm light behind about half of them (used as the emissive map of the buildings, scaled by the darkness) */
+export function windowNightTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = '#000000'; g.fillRect(0, 0, 256, 256);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+    const x = i * 64 + 11, y = j * 64 + 13, gr = g.createLinearGradient(0, y, 0, y + 38); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#c8c8c8');
+    g.fillStyle = gr; g.fillRect(x, y, 42, 38);                                    // the pane (a white mask: colour and on/off come from the shader)
+    g.fillStyle = '#000000'; g.fillRect(x + 20, y, 2, 38);                          // mullion
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /** text board texture. lines: array of strings (or {text,size,color}) */

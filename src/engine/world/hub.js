@@ -99,4 +99,5 @@ export function buildHub(ctx) {
   col.addDeck({ x: qx * QC, z: qz * QC, ux: qx, uz: qz, hl: QL / 2, hw: 2, hA: Y, hB: Y });
   for (const s of [-1.8, 1.8]) for (const d of [QC - 4, QC, QC + 4]) B.cyl(qx * d - qz * s, Y - 2.5, qz * d + qx * s, 0.25, 0.28, 5, 0x4a3a28, 7);
   G.sph(qx * (QC + 5.6), Y + 1.4, qz * (QC + 5.6), 0.2, 0xffe2a8, 1, 1, 1, 0);
+  G.lamps?.add({ x: qx * (QC + 5.6), y: Y + 1.4, z: qz * (QC + 5.6), color: 0xffd9a0, intensity: 26, range: 11, onAt: 0.05, size: 1.8, prio: 1.5, flick: 0.05 });   // the quay lantern
 }

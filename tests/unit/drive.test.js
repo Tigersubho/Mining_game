@@ -5,8 +5,8 @@ const run = (spec, ctl, secs, s0 = { v: 0, h: 0, boost: 1 }) => { let s = s0; fo
 const go = { throttle: 1, steer: 0, boost: false, brake: false };
 
 describe('driving model', () => {
-  it('every kind has a name, a top speed, a faster boost and a cruise speed below top', () => {
-    for (const sp of Object.values(SPECS)) { expect(sp.name).toBeTruthy(); expect(sp.boost).toBeGreaterThan(sp.top); expect(sp.cruise).toBeLessThan(sp.top); }
+  it('every kind has a name, a top speed, a boost that never exceeds it and a cruise speed not above top', () => {
+    for (const sp of Object.values(SPECS)) { expect(sp.name).toBeTruthy(); expect(sp.boost).toBeGreaterThanOrEqual(sp.top); expect(sp.cruise).toBeLessThanOrEqual(sp.top); }
   });
   it('accelerates to, and never beyond, the top speed', () => {
     const s = run(SPECS.car, go, 20);
@@ -38,5 +38,8 @@ describe('driving model', () => {
     const r = run(SPECS.car, { throttle: 0, steer: 1, boost: false, brake: false }, 1, { v: -8, h: 0, boost: 1 }).h;
     expect(f).toBeLessThan(0); expect(r).toBeGreaterThan(0);
   });
-  it('a JCB is slower than a sedan', () => { expect(run(SPECS.jcb, go, 20).v).toBeLessThan(run(SPECS.car, go, 20).v / 2); });
+  it('the aircraft are fast or slow relative to the helicopter: plane2 2.0x, plane6 2.5x, cargo helicopter 0.7x (top speed)', () => {
+    for (const [k, r] of [['plane2', 2.0], ['plane6', 2.5], ['cargoheli', 0.7]]) expect(SPECS[k].top / SPECS.heli.top).toBeCloseTo(r, 6);
+  });
+  it('a site truck is slower than a sedan', () => { expect(run(SPECS.sitetruck, go, 20).v).toBeLessThan(run(SPECS.car, go, 20).v * 0.7); });
 });

@@ -23,10 +23,10 @@ export const HUB_RING = 14.5; // centre line of the hub roundabout
 export const HUB_BRIDGE = { from: ISLAND_R - 3, to: POOL_R + 12, width: 9 }; // hub bridges: island edge -> far bank
 export const HUB_END = HUB_BRIDGE.to; // where the trails / haul roads / avenue leave the hub bridges on the far bank
 export const RIVER_HALF = 9; // half width of river branches
-export const WORLD_R = 780; // playable radius (mountain rim starts here)
+export const WORLD_R = 1090; // playable radius (mountain rim starts here): the island is twice its old area (1.4 x the old radius)
 
-export const TERRAIN_SIZE = 1700; // metres across (~1.7 km)
-export const TERRAIN_SEG = 850; // 2 m cells
+export const TERRAIN_SIZE = 2380; // metres across (~2.4 km: twice the old 1.7 km island's area)
+export const TERRAIN_SEG = 1190; // 2 m cells
 export const CHUNK = 85; // cells per terrain chunk edge (170 m): the unit of GPU culling
 
 export const SECTOR_ANGLES = { city: 90, jungle: 210, construction: 330 };
@@ -66,13 +66,13 @@ export const PADS = [
 ].concat([]);
 
 // ---- outer world (beyond the 240 m core village) ------------------------
-// Great Lake: the 150deg river flows into it. Deep enough for scuba and a submarine.
+// Great Lake: the 150deg river flows into it. Deep enough for scuba diving.
 export const LAKE = (() => {
   const [x, z] = polar(560, 150);
   return { x, z, R: 170, depth: 36 };
 })();
 
-// Dive base on the lake shore (dock, shed, sub pen), 50deg round the shore from the river mouth
+// Dive base on the lake shore (dock, shed, tank rack), 50deg round the shore from the river mouth
 export const DIVE = (() => {
   const a = -80 * DEG;
   const x = LAKE.x + Math.cos(a) * (LAKE.R + 10), z = LAKE.z + Math.sin(a) * (LAKE.R + 10);
@@ -93,6 +93,16 @@ export const PADS_OUTER = [
   { x: RIDGE.mouth.x, z: RIDGE.mouth.z, r: 16, blend: 14 },
   { x: DIVE.x, z: DIVE.z, r: 22, blend: 14 },
 ];
+
+// City 2: a second town on flat open ground near the eastern edge of the map (the terrain is levelled under it; see world/city2Plan.js)
+export const CITY2 = { x: 630, z: 10, grid: 44, half: 113, gate: 176, name: 'GUWAHATI' };   // (5 x 5 blocks: about three times the developed area of the old 3 x 3 town)
+PADS_OUTER.push({ x: CITY2.x, z: CITY2.z, r: 178, blend: 84 });   // Guwahati: level ground under the whole town and a good way round it
+
+/** levelled strips along new roads (registered by world/layout.js): { pts: [[x, z, height]...], r (flat half width), blend, bounds } */
+export const CORRIDORS = [];
+
+/** ridges raised over the railway tunnels (registered by world/railway.js): { ax, az, ux, uz, nx, nz, L, h0, h1, height, w, blend, ramp, x0.. } */
+export const HILLS = [];
 
 PADS.push(...PADS_OUTER);
 

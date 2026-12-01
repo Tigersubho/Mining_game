@@ -1,0 +1,32 @@
+// Screenshots of the new interiors: ATS Mining (floors, CAT's office, Harshit, the stairwell), the AORVIS stair hall, the Income Tax Department.
+//   node tests/uat/ats_shots.mjs <output dir>      (needs: npx next build)
+import { startServer, launch, openGame, waitReady, installHelpers, enter } from './lib.mjs';
+const OUT = process.argv[2];
+const server = await startServer(3131), browser = await launch(), errors = [];
+const page = await openGame(browser, server.url, { viewport: { width: 1280, height: 800 }, errors });
+await waitReady(page); await enter(page); await installHelpers(page);
+const ev = (fn, ...a) => page.evaluate(fn, ...a);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const sim = (sec) => ev((sec) => { const g = window.__game; for (let t = 0; t < sec; t += 0.05) g.simulate(0.05); }, sec);
+const shot = async (name, x, z, dx, dz, y, pitch = 0.05) => { await ev(({ x, z, dx, dz, y, pitch }) => { const g = window.__game; g.player.teleport(x, z, Math.atan2(dx, dz), y); g.face(dx, dz); g.player.pitch = pitch; }, { x, z, dx, dz, y, pitch }); await sim(1.2); await pause(900); await page.screenshot({ path: `${OUT}/${name}.png` }); };
+await ev(() => { document.querySelector('.hud')?.classList.add('shot'); });
+await ev(() => { const s = document.createElement('style'); s.textContent = '.hud .col, .hud .controls, [class*="controls"], .tl, .tr, .bl, .br { display: none !important; }'; document.head.appendChild(s); });
+const Y = 1.5;
+await shot('a1-ats-top-landing-north', 97.0, 157.4, 0, 1, Y + 11);
+await shot('a2-ats-waiting-area', 96.7, 162.0, 0, 1, Y + 11, 0.12);
+await shot('a3-cat-office-wide', 93.4, 158.2, -0.55, 1, Y + 11);
+await shot('a4-cat-desk-front', 86.4, 169.5, 0, 1, Y + 11, 0.12);
+await shot('a5-cat-lounge', 84.5, 172.0, -1, -0.2, Y + 11, 0.1);
+await shot('a6-harshit-desk', 90.6, 156.8, 0, 1, Y + 11, 0.1);
+await shot('a7-ground-desks', 86.4, 161.5, -0.5, 1, Y + 1.5, 0.12);
+await shot('a8-first-floor', 86.4, 161.8, 0.3, 1, Y + 6.5, 0.1);
+await shot('a9-ats-floor-edge', 80.0, 163.0, 1, 0.3, Y + 11, 0.5);
+await shot('b1-aorvis-stairs-ground', 64.4, 156.6, 0, 1, Y + 1.5, 0.25);
+await shot('b2-aorvis-stairs-landing', 64.4, 178.4, 0, -1, Y + 7.5, 0.25);
+await shot('b3-aorvis-stairs-top-view', 64.4, 170.0, 0, 1, Y + 7.5, 0.35);
+await shot('c1-tax-exterior', -19.5, 140, 0, 1, Y + 1.5, 0.12);
+await shot('c2-tax-lobby', -19.5, 158.0, 0, 1, Y + 1.5, 0.08);
+await shot('c3-tax-counter', -19.5, 166.5, 0, 1, Y + 1.5, 0.06);
+await shot('c4-tax-cell', -17.5, 161.0, 1, -0.2, Y + 1.5, 0.05);
+console.log('errors', errors.filter((e) => !/favicon|WebGL|GPU stall|swiftshader/i.test(e)).slice(0, 3).join(' | '));
+await browser.close(); server.stop();

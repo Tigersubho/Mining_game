@@ -1,3 +1,4 @@
+import { WORLD_R } from '../config.js';
 import { createRover, createDrone, mountOn } from './models.js';
 import { SENSORS } from './sensors.js';
 import { heightAt, waterLevelAt } from '../world/terrain.js';
@@ -77,7 +78,7 @@ export class Drone {
     this.state = 'landed'; this.possessed = false; this.battery = 100; this.deployed = false; this.sensor = null;
     this.spin = 0; this.tiltX = 0; this.tiltZ = 0; this.home = null;
   }
-  floor(x, z) { const s = this.col.surfaceY(x, z, this.y + 0.2); return Math.max(heightAt(x, z), waterLevelAt(x, z), s ?? -Infinity); }
+  floor(x, z) { const s = this.col.surfaceY(x, z, this.y + 0.2); return Math.max(heightAt(x, z), this.sensor && SENSORS[this.sensor].water ? -Infinity : waterLevelAt(x, z), s ?? -Infinity); }   // (a UAV with an echosounder is a submersible: its floor is the bed)
   get agl() { return this.y - this.floor(this.x, this.z); }
   place(x, z, yaw) { this.x = x; this.z = z; this.yaw = yaw; this.y = this.floor(x, z); this.vx = this.vy = this.vz = 0; this.state = 'landed'; this.deployed = true; this.mesh.visible = true; this.pose(0); }
   mount(sensor) { this.sensor = sensor; mountOn(this.mesh.userData.mount, sensor, sensor ? SENSORS[sensor].color : 0); }
@@ -110,7 +111,7 @@ export class Drone {
       if (this.y < lo) { this.y = lo; this.vy = Math.max(0, this.vy); }
       if (this.y > nf + FLY.maxAgl) { this.y = nf + FLY.maxAgl; this.vy = Math.min(0, this.vy); }
       if (this.state === 'landing' && this.y - nf < 0.05) { this.state = 'landed'; this.y = nf; this.vx = this.vz = this.vy = 0; }
-      const r = Math.hypot(this.x, this.z); if (r > 770) { this.x *= 770 / r; this.z *= 770 / r; }
+      const r = Math.hypot(this.x, this.z); if (r > WORLD_R - 10) { this.x *= (WORLD_R - 10) / r; this.z *= (WORLD_R - 10) / r; }
       this.battery = Math.max(0, this.battery - dt * FLY.drain * (ctl?.fast ? 1.6 : 1));
     } else {
       this.y = fl;

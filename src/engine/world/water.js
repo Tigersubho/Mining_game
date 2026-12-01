@@ -12,6 +12,10 @@ export function createWaterMaterial() {
       uShallow: { value: new THREE.Color(0x3a9f96) },
       uDeep: { value: new THREE.Color(0x0a3556) },
       uSky: { value: new THREE.Color(0xa9d4f5) },
+      uSunCol: { value: new THREE.Color(1.0, 0.95, 0.8) },
+      uMoon: { value: new THREE.Vector3(0, 1, 0) },
+      uTint: { value: new THREE.Color(1, 1, 1) },
+      uGlint: { value: new THREE.Vector2(1, 0) },   // x: sun glint, y: moon glint
     },
   ]);
   return new THREE.ShaderMaterial({
@@ -34,7 +38,7 @@ export function createWaterMaterial() {
       }`,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      uniform vec3 uSun, uShallow, uDeep, uSky;
+      uniform vec3 uSun, uShallow, uDeep, uSky, uSunCol, uMoon, uTint; uniform vec2 uGlint;
       varying vec3 vW;
       varying float vDepth;
       #include <fog_pars_fragment>
@@ -53,7 +57,10 @@ export function createWaterMaterial() {
         float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
         vec3 col = mix(uShallow, uDeep, smoothstep(0.1, 6.0, depth));
         col = mix(col, uSky, fres * 0.6);
-        col += vec3(1.0, 0.95, 0.8) * pow(max(dot(reflect(-uSun, N), V), 0.0), 110.0) * 0.9;
+        col *= uTint;                                                       // (the surface is unlit: dim and cool at night, warm at dusk)
+        vec3 R = reflect(-uSun, N), RM = reflect(-uMoon, N);
+        col += uSunCol * (pow(max(dot(R, V), 0.0), 110.0) * 0.9 + pow(max(dot(R, V), 0.0), 14.0) * 0.18 * uGlint.x) * uGlint.x * smoothstep(-0.02, 0.06, uSun.y);
+        col += vec3(0.75, 0.85, 1.0) * (pow(max(dot(RM, V), 0.0), 160.0) * 1.1 + pow(max(dot(RM, V), 0.0), 18.0) * 0.12) * uGlint.y * smoothstep(0.0, 0.1, uMoon.y);
         float shore = smoothstep(0.42, 0.0, depth + sin(t * 1.3 + p.x * 0.6 + p.y * 0.5) * 0.07);
         float foam = shore * (0.6 + 0.4 * sin(p.x * 3.1 + t) * sin(p.y * 2.7 - t * 0.8));
         col = mix(col, vec3(1.0), foam * 0.7);

@@ -35,11 +35,20 @@ export function toggleLamp(l) {
 /**
  * What the two lamp lights should do: a WIDE beam (fills the tunnel round you) and a REACH beam (a narrow, long one that lights the way
  * ahead). Stronger in a cave, tinted and shorter under water, dimming as the battery runs flat.
+ * Look: both cones are soft (full penumbra on the wide one) with a gentler falloff than the old 1/d (decay 1.25 wide / 1.1 reach, intensities raised to match), a slight
+ * warm tint (0xffe9c4), no flicker (the only change over time is the smooth battery fade). `cone` (0..1) = how visible the faint additive light cone mesh is: only in a cave
+ * (dust) or under water, never in open air. Pass `out` to reuse one object per frame (the engine does: nothing is allocated).
  */
-export function lampBeam(l, { cave = 0, underwater = false } = {}) {
-  if (!l.on || l.battery <= 0) return { intensity: 0, reach: 0, distance: 40, reachDistance: 60, color: 0xfff0d0 };
+export const BEAM_LOOK = { angle: 0.95, penumbra: 1.0, decay: 1.25, reachAngle: 0.24, reachPenumbra: 0.75, reachDecay: 1.1, warm: 0xffe9c4, coneCave: 0.13, coneWater: 0.17 };
+const OFF = () => ({ intensity: 0, reach: 0, distance: 40, reachDistance: 60, color: 0xffe9c4, cone: 0, ...BEAM_SHAPE() });
+const BEAM_SHAPE = () => ({ angle: BEAM_LOOK.angle, penumbra: BEAM_LOOK.penumbra, decay: BEAM_LOOK.decay, reachAngle: BEAM_LOOK.reachAngle, reachPenumbra: BEAM_LOOK.reachPenumbra, reachDecay: BEAM_LOOK.reachDecay });
+export function lampBeam(l, { cave = 0, underwater = false } = {}, out = null) {
+  const o = out ?? OFF();
+  o.angle = BEAM_LOOK.angle; o.penumbra = BEAM_LOOK.penumbra; o.decay = BEAM_LOOK.decay; o.reachAngle = BEAM_LOOK.reachAngle; o.reachPenumbra = BEAM_LOOK.reachPenumbra; o.reachDecay = BEAM_LOOK.reachDecay;
+  if (!l.on || l.battery <= 0) { o.intensity = 0; o.reach = 0; o.distance = 40; o.reachDistance = 60; o.color = BEAM_LOOK.warm; o.cone = 0; return o; }
   const fade = l.battery < LAMP_LOW ? 0.45 + 0.55 * (l.battery / LAMP_LOW) : 1;
-  if (underwater) return { intensity: 90 * fade, reach: 150 * fade, distance: 36, reachDistance: 60, color: 0xcff6ff };
-  const base = 26 + 70 * cave;
-  return { intensity: base * fade, reach: base * 1.7 * fade, distance: 46, reachDistance: 95, color: 0xfff0d0 };
+  if (underwater) { o.intensity = 105 * fade; o.reach = 165 * fade; o.distance = 36; o.reachDistance = 60; o.color = 0xcff6ff; o.cone = BEAM_LOOK.coneWater * fade; return o; }
+  const base = 36 + 80 * cave;
+  o.intensity = base * fade; o.reach = base * 1.7 * fade; o.distance = 46; o.reachDistance = 95; o.color = BEAM_LOOK.warm; o.cone = BEAM_LOOK.coneCave * Math.min(1, cave * 1.6) * fade;
+  return o;
 }

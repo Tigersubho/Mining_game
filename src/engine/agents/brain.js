@@ -3,6 +3,8 @@
  *   visit: node tags it walks to     rides: vehicle kinds it may board     pRide: chance that its next trip is a ride
  *   pDive: (scuba) chance that its next trip is a dive       dwell: seconds it lingers at a place
  */
+import { JOB_ROLES } from './jobs.js';
+
 export const ROLES = {
   office: { visit: ['office', 'cafe', 'bench'], rides: ['taxi'], pRide: 0.3, speed: [1.2, 1.6], dwell: [10, 30] },
   police: { visit: ['patrol'], rides: [], pRide: 0, speed: [1.1, 1.4], dwell: [6, 14] },
@@ -12,6 +14,7 @@ export const ROLES = {
   scuba: { visit: ['dive_shed', 'pier'], rides: ['boat'], pRide: 0.2, pDive: 0.5, speed: [1.1, 1.5], dwell: [10, 25] },
   fisherman: { visit: ['fish_spot', 'bench_bank'], rides: ['boat'], pRide: 0.25, speed: [0.9, 1.2], dwell: [25, 60] },
   guide: { visit: ['camp', 'trailhead', 'temple'], rides: ['jeep'], pRide: 0.4, speed: [1.2, 1.6], dwell: [10, 30] },
+  ...JOB_ROLES,
 };
 
 const WAIT_MAX = 90;
@@ -30,6 +33,7 @@ export class Brain {
     this.node = node; this.x = graph.nodes[node].x; this.z = graph.nodes[node].z; this.h = 0;
     this.mode = 'idle'; this.timer = 1 + rng() * 6; this.speed = between(rng, this.role.speed);
     this.path = []; this.leg = 0; this.goal = null; this.vehicle = null; this.dest = null; this.depth = 0; this.dive = null; this.tag = graph.nodes[node].tag;
+    this.hold = false; this.off = 0; this.offT = 0;   // courtesy: standing aside / stepping round (metres to the right)
   }
 
   get visible() { return this.mode !== 'ride'; }
@@ -67,6 +71,7 @@ export class Brain {
   }
 
   _walk(dt, env) {
+    if (this.hold) return;                                  // giving way: stand still until the other has passed
     let budget = this.speed * dt;
     const g = this.graph;
     while (budget > 0 && this.leg < this.path.length - 1) {

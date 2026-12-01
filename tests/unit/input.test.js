@@ -93,10 +93,8 @@ describe('Input - diving & vehicles', () => {
     i.setHeld('descend', true); expect(i.held('descend')).toBe(true);
     i.setHeld('descend', false); expect(i.held('descend')).toBe(false);
   });
-  it('G toggles scuba, V boards / exits a vehicle, B trims ballast, L toggles lights (one-shot edges)', () => {
+  it('G toggles scuba, L toggles lights (one-shot edges)', () => {
     i.keyDown('KeyG'); expect(i.take('scuba')).toBe(true);
-    i.keyDown('KeyV'); expect(i.take('board')).toBe(true);
-    i.keyDown('KeyB'); expect(i.take('ballast')).toBe(true);
     i.keyDown('KeyL'); expect(i.take('lights')).toBe(true);
     expect(i.take('scuba')).toBe(false);
   });

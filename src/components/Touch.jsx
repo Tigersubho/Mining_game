@@ -70,9 +70,7 @@ export default function Touch() {
         <Btn label={equipped ? 'SWING' : 'PICK'} action="swing" className={equipped ? 'on' : ''} />
         <Btn label="EQUIP" action="equip" className={equipped ? 'on' : ''} />
         <Btn label="SCUBA" action="scuba" className={scuba ? 'on' : ''} />
-        <Btn label="BOARD" action="board" />
         <Btn label="DRIVE" action="drive" />
-        {dive?.mode === 'sub' && <><Btn label="BALLAST" action="ballast" /><Btn label="LIGHTS" action="lights" /><Btn label="SONAR" action="sonar" /></>}
         <Btn label="RUN" className={sprint ? 'on' : ''} onTap={() => setSprint(engine.current?.input.toggleSprint() ?? false)} />
       </div>
       <button className="tpause" aria-label="Pause" onClick={() => store.set({ phase: 'paused' })}>II</button>

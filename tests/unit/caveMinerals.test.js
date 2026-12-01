@@ -3,7 +3,6 @@ import { newLamp, stepLamp, toggleLamp, lampBeam, LAMP_SECONDS, LAMP_LOW } from 
 import { SPREAD_INTERVAL, createMineralSpread } from '../../src/engine/gameplay/mineralSpread.js';
 import { getGeology, HAND_DEPTH, LAYERS } from '../../src/engine/survey/geology.js';
 import { Excavator, stagingPoint, DIG_BASE, DIG_PER_M, CYCLE, armIK, armFK } from '../../src/engine/survey/excavator.js';
-import { sonarContacts } from '../../src/engine/gameplay/sonar.js';
 import { SITES_LIST } from '../../src/engine/world/caveSites.js';
 import { heightAt, waterLevelAt, PIT_WATER_Y } from '../../src/engine/world/terrain.js';
 import { wetAt } from '../../src/engine/agents/safety.js';
@@ -42,10 +41,13 @@ describe('hidden minerals: layers, depth and the 15-minute shift', () => {
     expect(LAYERS).toEqual(['surface', 'cave0', 'cave1', 'water']);
     for (const l of LAYERS) expect(inLayer(l).filter((f) => f.kind === 'deposit').length, l).toBeGreaterThan(2);
   });
-  it('cave deposits are inside their own cave; water deposits are really under water', () => {
+  it('cave deposits are inside their own cave; underwater targets remain within one metre of their local water surface', () => {
     for (const f of inLayer('cave0')) expect(caves[0].open(f.x, f.z)).toBe(true);
     for (const f of inLayer('cave1')) expect(caves[1].open(f.x, f.z)).toBe(true);
-    for (const f of inLayer('water')) expect(heightAt(f.x, f.z)).toBeLessThan(waterLevelAt(f.x, f.z) - 1);
+    for (const f of inLayer('water')) {
+      expect(heightAt(f.x, f.z)).toBeLessThan(waterLevelAt(f.x, f.z));
+      expect(waterLevelAt(f.x, f.z) - heightAt(f.x, f.z) + f.depth).toBeLessThanOrEqual(1);
+    }
   });
   it('rock and bed deposits are shallow (a pickaxe reaches them); the surface has both shallow and deep ones', () => {
     for (const f of [...inLayer('cave0'), ...inLayer('cave1'), ...inLayer('water')]) expect(f.depth).toBeLessThanOrEqual(HAND_DEPTH);
@@ -134,12 +136,3 @@ describe('the excavator (ore deeper than a pickaxe reaches)', () => {
   });
 });
 
-describe('ore never gives itself away', () => {
-  it('sonar reports rock outcrops, never the mineral inside', () => {
-    const list = sonarContacts([{ x: 0, y: -12, z: 10, type: 'gold', alive: true }, { x: 5, y: -12, z: 20, type: 'hematite', alive: true }], { x: 0, y: -10, z: 0 }, 0, -0.2);
-    expect(list).toHaveLength(2);
-    expect(new Set(list.map((c) => c.name)).size).toBe(1);
-    expect(new Set(list.map((c) => c.color)).size).toBe(1);
-    expect(list[0].name).toBe('Rock outcrop');
-  });
-});

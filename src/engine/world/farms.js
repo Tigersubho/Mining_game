@@ -3,6 +3,8 @@ import { NETWORK } from './layout.js';
 import { heightAt } from './terrain.js';
 import { FARM } from './farmsite.js';
 import { mulberry32 } from '../noise.js';
+import { lamp as streetLamp } from './props.js';
+import { porchLight } from './cityLights.js';
 
 /**
  * The farms (sited and joined to the road network in layout.js): tilled fields that follow the ground, rows of crops, a farmhouse, a barn,
@@ -60,7 +62,8 @@ export function buildFarms(ctx) {
       const hy = y(house); // farmhouse: cream walls, a pyramid roof, a door and two windows
       B.box(house.x, hy + 1.6, house.z, 7, 3.2, 6, 0xe8dcc4); B.cone(house.x, hy + 4.4, house.z, 5.2, 2.4, 0xa8452e, 4, Math.PI / 4);
       B.box(house.x, hy + 1.0, house.z + 3.02, 1.1, 2.0, 0.08, 0x5a3b22);
-      for (const s of [-1, 1]) B.box(house.x + s * 2.2, hy + 1.9, house.z + 3.02, 1.0, 1.0, 0.08, 0x7fb7d6);
+      for (const s of [-1, 1]) { B.box(house.x + s * 2.2, hy + 1.9, house.z + 3.02, 1.0, 1.0, 0.08, 0x7fb7d6); (ctx.shop ?? ctx.glow).box(house.x + s * 2.2, hy + 1.9, house.z + 3.07, 0.86, 0.86, 0.04, 0xffd98a); }   // (lit panes: dark glass by day, warm at dusk)
+      ctx.glow.box(house.x + 1.0, hy + 2.55, house.z + 3.3, 0.3, 0.3, 0.3, 0xfff1c0); porchLight(ctx, house.x + 1.0, hy + 2.5, house.z + 3.3, { intensity: 20, range: 11, size: 2.6, prio: 1.6 });   // the porch lamp by the door
       B.box(house.x + 2.3, hy + 4.2, house.z - 1.2, 0.7, 1.6, 0.7, 0x8a8576);
       col.addBox(house.x, house.z, 3.5, 3, 0, hy - 0.5, hy + 4);
     }
@@ -70,6 +73,9 @@ export function buildFarms(ctx) {
       B.box(barn.x, by + 5.45, barn.z - 2.0, 11.6, 0.3, 4.7, 0x5a4a44, 0, -0.5); B.box(barn.x, by + 5.45, barn.z + 2.0, 11.6, 0.3, 4.7, 0x5a4a44, 0, 0.5);
       B.box(barn.x, by + 6.3, barn.z, 11.6, 0.25, 0.5, 0x4a3c36);
       B.box(barn.x, by + 1.7, barn.z + 4.02, 3.6, 3.4, 0.08, 0xe8e0d0); B.box(barn.x, by + 1.7, barn.z + 4.06, 0.18, 3.4, 0.06, 0x8a3226);
+      for (const s of [-1, 1]) { B.box(barn.x + s * 2.4, by + 3.9, barn.z + 4.15, 0.12, 0.5, 0.3, 0x3a2a22); ctx.glow.box(barn.x + s * 2.4, by + 3.6, barn.z + 4.3, 0.3, 0.34, 0.3, 0xffc070); porchLight(ctx, barn.x + s * 2.4, by + 3.5, barn.z + 4.4, { color: 0xffc27a, intensity: 26, range: 12, size: 2.6, prio: 1.5, onAt: 0.06 }); }   // a lantern each side of the barn door
+      (ctx.shop ?? ctx.glow).box(barn.x, by + 5.0, barn.z + 4.05, 1.0, 0.8, 0.06, 0xffc070);                                       // the hayloft window
+      streetLamp(B, ctx.glow, col, barn.x + 4.5, barn.z + 8, heightAt(barn.x + 4.5, barn.z + 8), { h: 4.6, arm: 0.9 });          // a yard lamp (joins the lamp pool by itself)
       col.addBox(barn.x, barn.z, 5.5, 4, 0, by - 0.5, by + 6);
     }
     {

@@ -1,0 +1,22 @@
+// Screenshots of the new roads: expressway, tunnel, highway, bridge, branch junction.   node tests/uat/roads_shots.mjs   (needs: npx next build)
+import { startServer, launch, openGame, waitReady, installHelpers, enter } from './lib.mjs';
+const server = await startServer(3171), browser = await launch(), errors = [];
+const page = await openGame(browser, server.url, { viewport: { width: 1280, height: 720 }, errors });
+await waitReady(page); await enter(page); await installHelpers(page);
+const ev = (fn, ...a) => page.evaluate(fn, ...a);
+const sim = (sec) => ev((sec) => { const g = window.__game; for (let t = 0; t < sec; t += 0.05) g.simulate(0.05); }, sec);
+await ev(() => { document.querySelector('.hud')?.style.setProperty('display', 'none'); });
+const shot = async (name, x, z, dx, dz, y, pitch = 0.12) => { await ev((x, z, dx, dz, y, pitch) => { const g = window.__game; g.go(x, z, dx, dz, y); g.player.pitch = pitch; g.player.camPitch = pitch; }, x, z, dx, dz, y, pitch); await sim(1.5); await page.screenshot({ path: `tests/uat/out/road_${name}.png` }); };
+const T = await ev(() => window.__game.world.tunnel);
+const spots = await ev(() => { const R = window.__game.roads, at = (r, f) => { const p = r.pts[Math.floor(r.pts.length * f)], q = r.pts[Math.floor(r.pts.length * f) + 1]; return [p[0], p[1], q[0] - p[0], q[1] - p[1]]; }; return { a: at(R.HIGHWAY2.a, 0.5), b: at(R.HIGHWAY2.b, 0.4), gate: at(R.HIGHWAY2.b, 0.97), br: [R.EXPRESSWAY_ROUTE.branch.pts.at(-8)].map((p) => [p[0], p[1]])[0], bend: at(R.EXPRESSWAY_ROUTE.branch, 0.97) }; });
+await shot('hwy_a', spots.a[0], spots.a[1], spots.a[2], spots.a[3], 14, 0.25);
+await shot('hwy_b', spots.b[0], spots.b[1], spots.b[2], spots.b[3], 14, 0.25);
+await shot('hwy_gate', spots.gate[0], spots.gate[1], spots.gate[2], spots.gate[3], 14, 0.25);
+await shot('branch', spots.bend[0], spots.bend[1], spots.bend[2], spots.bend[3], 14, 0.3);
+await shot('tunnel_mouth', T.x + 3, T.z - 30, 0, 1, 10, 0.12);
+await shot('tunnel_in', T.x + 8, T.z + 60, 0, 1, 6, 0.0);
+await shot('tunnel_end', T.x + 8, T.z + 125, 0, 1, 6, 0.0);
+const car = await ev(() => { const g = window.__game, v = g.fleet.vehicles.find((q) => q.id === 'exp-2'); return { x: v.x, z: v.z }; });
+await shot('exp_traffic', car.x - 9, car.z - 28, 0, 1, 12, 0.2);
+console.log('errors', errors.filter((e) => !/favicon|WebGL|GPU stall|swiftshader|ERR_CONNECTION_RESET/i.test(e)).slice(0, 4).join(' | '));
+await browser.close(); server.stop();

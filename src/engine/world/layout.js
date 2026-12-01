@@ -1,13 +1,18 @@
-import { BRANCHES, SECTOR_ANGLES, SITES, polar, consLoc, DEG, DIVE, RIDGE, HUB_RING, HUB_BRIDGE, HUB_END, ISLAND_R, PIT, PADS } from '../config.js';
+import { EXPRESSWAY, HWY4, EXP6 } from './highways.js';
+import { RAIL as RAILWAY } from './railway.js';
+import { BRANCHES, SECTOR_ANGLES, SITES, polar, consLoc, DEG, DIVE, RIDGE, HUB_RING, HUB_BRIDGE, HUB_END, ISLAND_R, PIT, PADS, CITY2, CORRIDORS } from '../config.js';
+import { STREETS2, STREET_W, GATE2, RING2 } from './city2Grid.js';
 import { addKeepOut } from './keepout.js';
 import { branchPoint, branchNormal, heightAt, riverS, waterLevelAt } from './terrain.js';
 import { planRoad, setExistingRoads, cityWedge } from './roadplan.js';
 import { layoutFarm, pickFarmSites } from './farmsite.js';
 import { noise2 } from '../noise.js';
+import { GRADE, fitRamp, surfaceAt } from './bridgeProfile.js';
 
 // ------------------------------------------------------------- bridges
 // {x,z centre, dirx,dirz unit axis, length, width, h deck height, kind}
 export const BRIDGES = [];
+export const RIVER_BRIDGE_W = 11;   // river / ring-road bridges: two 3.6 m lanes + shoulders + parapets (was 9 m, a 7 m road with 1 m left each side)
 
 // the three hub bridges leave the island (r = HUB_BRIDGE.from) and land on the far bank (r = HUB_BRIDGE.to): proper two-lane road bridges
 for (const a of Object.values(SECTOR_ANGLES)) {
@@ -21,26 +26,41 @@ BRANCHES.forEach((_, i) => {
   for (const along of [95, 180]) {
     const [x, z] = branchPoint(i, along);
     const [nx, nz] = branchNormal(i);
-    BRIDGES.push({ kind: 'road', x, z, dirx: nx, dirz: nz, length: 46, width: 9, h: 2.1, branch: i, along });
+    BRIDGES.push({ kind: 'road', x, z, dirx: nx, dirz: nz, length: 120, width: RIVER_BRIDGE_W, h: Math.max(3.6, Math.max(heightAt(x + nx * 60, z + nz * 60), heightAt(x - nx * 60, z - nz * 60)) - 3.9), branch: i, along });   // (high enough for the boat; and not more than a ramp can climb from the higher bank)
   }
 });
 
-const BRIDGE_RAMP = 5; // metres of approach ramp at each end (matches roads.js)
+/** the ground heights under the two ends of a bridge (cached on it) */
+export function bridgeEnds(b) {
+  if (b.hA === undefined) { const hl = b.length / 2; b.hA = heightAt(b.x - b.dirx * hl, b.z - b.dirz * hl); b.hB = heightAt(b.x + b.dirx * hl, b.z + b.dirz * hl); }
+  return b;
+}
+/**
+ * The approach ramps of a bridge, in metres along its axis: [A end, B end]. A bridge that names its own `rampA` / `rampB` keeps them; every other
+ * one gets the shortest ramp (at least `ramp`, if it names one) that climbs from the bank to the deck at no more than GRADE.road (footways: GRADE.foot), ended by a vertical curve (bridgeProfile.js).
+ */
+export function bridgeRamps(b) {
+  bridgeEnds(b);
+  if (b.rampA === undefined) {
+    const g = b.ped ? GRADE.foot : GRADE.road, cap = Math.max(4, Math.floor(b.length / 2) - 2);
+    b.rampA = Math.min(cap, Math.max(b.ramp ?? 0, fitRamp(b.h - b.hA, g))); b.rampB = Math.min(cap, Math.max(b.ramp ?? 0, fitRamp(b.h - b.hB, g)));   // (`ramp` is a minimum: the flyovers keep their 55 m)
+  }
+  return [b.rampA, b.rampB];
+}
+/** the deck surface height at distance u (0 .. length) from the A end of bridge b (the same line the deck colliders and the drawn slabs follow) */
+export function bridgeSurface(b, u) { bridgeRamps(b); return surfaceAt(b, u); }
 /**
  * Height of the bridge deck surface at (x, z), or null when (x, z) is not on a bridge. Cars that follow a route
  * ride this (not the bare terrain, which is the river bed under a bridge).
  */
 export function bridgeDeckY(x, z) {
   for (const b of BRIDGES) {
+    if (b.ped) continue;                                         // (a footway over the rails: cars never use it)
     const dx = x - b.x, dz = z - b.z, hl = b.length / 2;
     const t = dx * b.dirx + dz * b.dirz;
     if (t < -hl || t > hl) continue;
     if (Math.abs(-dx * b.dirz + dz * b.dirx) > b.width / 2) continue;
-    if (b.hA === undefined) { b.hA = heightAt(b.x - b.dirx * hl, b.z - b.dirz * hl); b.hB = heightAt(b.x + b.dirx * hl, b.z + b.dirz * hl); }
-    const u = t + hl; // 0 .. length from the A end
-    if (u < BRIDGE_RAMP) return b.hA + (b.h - b.hA) * (u / BRIDGE_RAMP) + 0.08;
-    if (u > b.length - BRIDGE_RAMP) return b.h + (b.hB - b.h) * ((u - (b.length - BRIDGE_RAMP)) / BRIDGE_RAMP) + 0.08;
-    return b.h + 0.08;
+    return bridgeSurface(b, t + hl) + 0.08;                      // (u = 0 .. length from the A end)
   }
   return null;
 }
@@ -92,7 +112,26 @@ function link(a, b, bend = 0.18, extra = []) {
   return [a, mid(0.33, 1), mid(0.66, 2), ...extra, b];
 }
 
+/**
+ * A road that ends at a river bridge arrives along the bridge's axis: the planner's last stretch is replaced by a straight 22 m lead-in, so the road surface, its lines and the deck meet
+ * square (a skewed end left wedge-shaped gaps and lines that wandered off the deck). Only the bridge heads (hl - 1 m / hl) of the river and ring-road bridges count.
+ */
+const LEAD = 22;
+function squareToBridges(pts) {
+  if (pts.length < 3) return pts;
+  const head = (p) => { for (const b of BRIDGES) { if (b.branch === undefined && !b.hub) continue; const hl = b.length / 2; for (const sg of [-1, 1]) { const ex = b.x + b.dirx * sg * (hl - 1), ez = b.z + b.dirz * sg * (hl - 1); if (Math.hypot(p[0] - ex, p[1] - ez) < 2.5) return { e: p, dx: b.dirx * sg, dz: b.dirz * sg }; } } return null; };
+  const fix = (arr) => {   // arr starts at the bridge head
+    const h = head(arr[0]); if (!h) return arr;
+    let k = 1; while (k < arr.length - 1 && Math.hypot(arr[k][0] - h.e[0], arr[k][1] - h.e[1]) < LEAD + 4) k++;
+    if (k >= arr.length - 1 && arr.length < 4) return arr;
+    return [h.e, [h.e[0] + h.dx * LEAD * 0.5, h.e[1] + h.dz * LEAD * 0.5], [h.e[0] + h.dx * LEAD, h.e[1] + h.dz * LEAD], ...arr.slice(k)];
+  };
+  const a = fix(pts), b = fix([...a].reverse()).reverse();
+  return b;
+}
+
 function addRoute(pts, width, color, kind, id, per = 6) {
+  pts = squareToBridges(pts);
   const smooth = catmull(pts, per);
   // dense samples for keep-out queries
   const samples = [];
@@ -256,10 +295,10 @@ function outerBridge(branch, around) {
     if (!best || rough < best.rough) best = { a, rough, cx, cz, h1, h2 };
   }
   if (!best) { NETWORK.failures.push(`bridge: no flat crossing of river ${branch} near ${around}`); const [cx, cz] = branchPoint(branch, around); best = { a: around, cx, cz, h1: 2, h2: 2 }; }
-  const h = Math.max(2.1, (best.h1 + best.h2) / 2 + 0.5), b = { kind: 'road', x: best.cx, z: best.cz, dirx: nx, dirz: nz, length: 46, width: 9, h, branch, along: best.a, outer: true };
+  const far = [1, -1].map((k) => heightAt(best.cx + nx * 59 * k, best.cz + nz * 59 * k)), h = Math.max(3.6, Math.min((far[0] + far[1]) / 2 + 0.5, Math.min(...far) + 3)), b = { kind: 'road', x: best.cx, z: best.cz, dirx: nx, dirz: nz, length: 120, width: RIVER_BRIDGE_W, h, branch, along: best.a, outer: true };
   BRIDGES.push(b); NETWORK.bridges.push(b);
   // plus = the end on the counter-clockwise side of the river (the next sector round), minus = the other end
-  return { b, plus: [best.cx + nx * 22, best.cz + nz * 22], minus: [best.cx - nx * 22, best.cz - nz * 22] };
+  return { b, plus: [best.cx + nx * 59, best.cz + nz * 59], minus: [best.cx - nx * 59, best.cz - nz * 59] };
 }
 
 const angles = (a0, a1, n) => Array.from({ length: n + 1 }, (_, k) => a0 + ((a1 - a0) * k) / n);
@@ -334,6 +373,7 @@ for (const d of [74, 104]) spoke(d, B, C, rB, rC, `spoke-BC-${d}`);
 {
   const [ax, az] = [Math.cos(330 * DEG), Math.sin(330 * DEG)], [lx, lz] = [-az, ax];
   const sites = [SITES.camp, SITES.temple, SITES.mine];
+  const railPts = []; for (let t = 0; t < RAILWAY.len; t += 20) { const q = RAILWAY.sample(t); railPts.push([q.x, q.z]); }   // (the railway grades the land along it: a farm is never put beside it)
   const env = {
     h: (x, z) => heightAt(x, z),
     site: (cx, cz) => {
@@ -344,8 +384,9 @@ for (const d of [74, 104]) spoke(d, B, C, rB, rC, `spoke-BC-${d}`);
       return rough <= 7 ? rough : null;
     },
     free: (x, z) => {
-      if (cityWedge(x, z, 34) || Math.hypot(x, z) < 110 || Math.hypot(x - PIT.x, z - PIT.z) < PIT.R + 80 || Math.hypot(x - DIVE.x, z - DIVE.z) < 110) return false;
+      if (cityWedge(x, z, 34) || Math.hypot(x, z) < 110 || Math.hypot(x - CITY2.x, z - CITY2.z) < 270 || Math.hypot(x - PIT.x, z - PIT.z) < PIT.R + 80 || Math.hypot(x - DIVE.x, z - DIVE.z) < 110) return false;
       if (sites.some(([a, b]) => Math.hypot(x - a, z - b) < 60)) return false;
+      if (railPts.some(([a, b]) => Math.hypot(x - a, z - b) < 130)) return false;
       if (x > RIDGE.mouth.x - 60 && x < RIDGE.mouth.x + 200 && Math.abs(z - RIDGE.mouth.z) < 120) return false;
       const f = x * ax + z * az, l = x * lx + z * lz;
       return !(f > 20 && f < 200 && Math.abs(l) < 125);
@@ -389,6 +430,101 @@ for (const d of [74, 104]) spoke(d, B, C, rB, rC, `spoke-BC-${d}`);
   });
 }
 
+// ---- City 2: its streets (flat, on the levelled pad), and the highway that joins it to City 1 (over the first ring-A bridge)
+export const HIGHWAY2 = { a: null, b: null, bridge: bA[0] };
+{
+  addKeepOut(CITY2.x, CITY2.z, 200);
+  const ASPH = 0x3b3d42;
+  for (const [id, a, b, w] of STREETS2) { const r = addRoute([a, b], w ?? STREET_W, ASPH, 'street', id); NETWORK.routes.push(r); }
+  { const r = addRoute([...RING2, RING2[0], RING2[1]], 7, ASPH, 'street', 'city2-ring', 6); r.closed = true; NETWORK.routes.push(r); }       // the ring road round Guwahati: the avenues run out to it, the highway and the North Road leave from it
+  // the highway: City 1's perimeter road -> the ring-A bridge -> City 2's west gate
+  const per = ringPts('perimeter'), start = nearestOn(per, ...polar(236, 66));
+  const a = start && planThrough([[start.x, start.z], bA[0].plus], 'highway to City 2 (west)');
+  const lead = [GATE2.at[0] - 130, GATE2.at[1]], b0 = planThrough([bA[0].minus, lead], 'highway to City 2 (east)'), b = b0 && [...b0, [GATE2.at[0] - 35, GATE2.at[1]], GATE2.at];   // (the last stretch runs straight into the main avenue)
+  if (a) { HIGHWAY2.a = lay(a, 'highway2-a', { kind: 'highway', width: HWY4.width }); HIGHWAY2.a.spec = HWY4; }
+  if (b) { HIGHWAY2.b = lay(b, 'highway2-b', { kind: 'highway', width: HWY4.width }); HIGHWAY2.b.spec = HWY4; }
+  bA[0].b.width = HWY4.width;                                                                    // the ring-A bridge the highway crosses is as wide as the 4-lane road
+  // level the ground under the highway and a good way either side: the height profile is the terrain along the road, smoothed over ~80 m
+  // (so it keeps its long gentle grades but loses every bump and hollow), flat across 9 m each side and blending out over 20 m more
+  for (const r of [HIGHWAY2.a, HIGHWAY2.b]) {
+    if (!r) continue;
+    const pts = resample(r.pts, 6), raw = pts.map(([x, z]) => heightAt(x, z)), W = 7;
+    const hs = raw.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - W); k <= Math.min(raw.length - 1, i + W); k++) { s += raw[k]; n++; } return Math.max(1.6, s / n); });
+    const P = pts.map(([x, z], i) => [x, z, hs[i]]), R = HWY4.half + 1.4, BL = 22, m = R + BL + 2;
+    CORRIDORS.push({ pts: P, r: R, blend: BL, x0: Math.min(...pts.map((p) => p[0])) - m, x1: Math.max(...pts.map((p) => p[0])) + m, z0: Math.min(...pts.map((p) => p[1])) - m, z1: Math.max(...pts.map((p) => p[1])) + m });
+  }
+}
+
+// ---- the 6-lane expressway down the west side of the map (world/highways.js plans it and grades the land), and the branch road that joins it from City 1
+export const EXPRESSWAY_ROUTE = { route: null, branch: null };
+{
+  const E = EXPRESSWAY;
+  const r = addRoute(E.open.map((p) => [p[0], p[1]]), EXP6.width, HWY, 'highway', 'expressway', 1); r.spec = EXP6; r.keepEnd = [r.pts[0], r.pts.at(-1)]; NETWORK.routes.push(r); EXPRESSWAY_ROUTE.route = r;   // (both ends are real: the south end runs out at the map's edge, the north end is the tunnel)
+  // the branch: ring A (the road round the island that every district hangs off, joined to City 1's perimeter) -> west over the land, south of the lake -> a long curve that runs into the expressway's outer lane, heading north
+  const rings = [...ringPts('ringA'), ...NETWORK.routes.filter((q) => /^perimeter/.test(q.id ?? ''))], hook = nearestOn(rings, -300, 20), from = hook && [hook.x, hook.z];
+  if (from) {
+    const near = E.pts.reduce((best, p, i) => (Math.abs(p[1] - 60) < Math.abs(E.pts[best][1] - 60) ? i : best), 0), ex = E.pts[near];
+    // ---- junctions, built the way a real one is: a two-way road ends beside the expressway; from its end a one-way SLIP ROAD leaves for the expressway (it runs beside the
+    // outer lane as an acceleration lane, then tapers into it) and another one-way slip road comes off the outer lane (a deceleration lane) to join the road.
+    // Frame: M = the junction's middle on the expressway, T = the travel direction of the carriageway the road is beside (right-hand traffic), O = outward, towards the road.
+    const e = EXP6.m + EXP6.lanes * EXP6.laneW, lc = e - EXP6.laneW / 2, ac = e + 1.85, DB = e + 70;                       // outer edge of the lanes, centre of the outer lane, of the acceleration lane, the road's end
+    const bez = (p0, p1, p2, p3, n = 14) => Array.from({ length: n }, (_, k) => { const t = (k + 1) / n, u = 1 - t; return [u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0], u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1]]; });
+    const flat = EXPRESSWAY.h[0];
+    const bed = (pts, hs) => { for (let a = 0; a < pts.length - 1; a += 8) { const c = pts.slice(a, Math.min(pts.length, a + 9)).map((q, k) => [q[0], q[1], hs(q, a + k)]); if (c.length < 2) continue; const m = 7 + 36 + 2; CORRIDORS.push({ pts: c, r: 7, blend: 36, x0: Math.min(...c.map((q) => q[0])) - m, x1: Math.max(...c.map((q) => q[0])) + m, z0: Math.min(...c.map((q) => q[1])) - m, z1: Math.max(...c.map((q) => q[1])) + m }); } };
+    EXPRESSWAY.junctions = [];
+    /** the frame and the two slip roads of a junction at expressway sample `im`, on the side `sideSign` (+1: the side of the carriageway's right normal) */
+    const frame = (im, sideSign) => { const M = E.pts[im], dd = E.dir(im), T = sideSign > 0 ? dd : [-dd[0], -dd[1]], O = [-T[1], T[0]]; return { M, T, O, P: (sv, dv) => [M[0] + sv * T[0] + dv * O[0], M[1] + sv * T[1] + dv * O[1]] }; };
+    function junction(id, im, sideSign) {
+      const { M, T, O, P } = frame(im, sideSign);
+      const entry = [P(2.3, DB), ...bez(P(2.3, DB), P(2.3, DB - 42), P(65, ac), P(120, ac)), P(160, ac), P(198, (ac + lc) / 2), P(235, lc)];
+      const exit = [P(-300, lc), P(-262, (ac + lc) / 2), P(-225, ac), P(-185, ac), ...bez(P(-185, ac), P(-130, ac), P(-2.3, DB - 42), P(-2.3, DB))];
+      const re = lay(entry, `${id}-entry`, { kind: 'street', width: 4.6 }), rx = lay(exit, `${id}-exit`, { kind: 'street', width: 4.6 });
+      for (const r of [re, rx]) { r.mark = true; r.oneWay = true; }
+      bed(entry, () => flat); bed(exit, () => flat);
+      const aM = im * EXPRESSWAY.DS; EXPRESSWAY.junctions.push({ a0: sideSign > 0 ? aM - 300 : aM - 235, a1: sideSign > 0 ? aM + 235 : aM + 300, side: sideSign });   // (arc length along the expressway: its edge line and shoulder give way here)
+      return { P, M, T, O, BEND: P(0, DB), entry: re, exit: rx };
+    }
+    const im = Math.min(E.iT - 1, near + 14);
+    const nrm0 = [-E.dir(im)[1], E.dir(im)[0]], sideSign = Math.sign(nrm0[0] * (from[0] - E.pts[im][0]) + nrm0[1] * (from[1] - E.pts[im][1])) || 1;
+    const F1 = frame(im, sideSign), BEND = F1.P(0, DB), stageP = F1.P(0, DB + 45);                                  // (the road is planned first; its junction is built after it)
+    // the railway runs between City 1 and the expressway: the branch crosses it at a level crossing, at the place where the track is on open ground nearest to the straight line
+    const ln = [stageP[0] - from[0], stageP[1] - from[1]], ll = Math.hypot(...ln) || 1;
+    const cand = [];
+    for (let t = 60; t < RAILWAY.len - 60; t += 8) {
+      if (RAILWAY.inTunnel(t) || RAILWAY.onBridge(t) || RAILWAY.stations.some((st) => Math.abs(st.s - t) < 80)) continue;
+      const q = RAILWAY.sample(t), along = ((q.x - from[0]) * ln[0] + (q.z - from[1]) * ln[1]) / (ll * ll), off = Math.abs((q.x - from[0]) * ln[1] - (q.z - from[1]) * ln[0]) / ll;
+      if (along < 0.15 || along > 0.9 || off > 140) continue;
+      cand.push({ q, off });
+    }
+    cand.sort((a, b) => a.off - b.off);
+    let plan = null;
+    for (const { q } of cand.slice(0, 14)) {
+      const nx = -q.uz, nz = q.ux, sgn = Math.sign(nx * (from[0] - q.x) + nz * (from[1] - q.z)) || 1, C1 = [q.x + nx * sgn * 28, q.z + nz * sgn * 28], C2 = [q.x - nx * sgn * 28, q.z - nz * sgn * 28];
+      const east = planThrough([from, C1], 'branch road (to the railway)'); if (!east) { NETWORK.failures.pop(); continue; }
+      const west = planThrough([C2, stageP], 'branch road (beyond the railway)'); if (!west) { NETWORK.failures.pop(); continue; }
+      plan = [...east, ...west]; break;                                                                       // (the straight link between the two is the level crossing)
+    }
+    if (!plan) NETWORK.failures.push('branch road: no way across the railway');
+    if (plan) {
+      const J1 = junction('ramp', im, sideSign); EXPRESSWAY_ROUTE.entry = J1.entry; EXPRESSWAY_ROUTE.exit = J1.exit;
+      const br = lay([...plan, BEND], 'branch-road', { kind: 'street', width: 8 }); br.mark = true; EXPRESSWAY_ROUTE.branch = br;
+      const tail = br.pts.filter((q) => Math.hypot(q[0] - BEND[0], q[1] - BEND[1]) < 170), nat = tail.map((q) => heightAt(q[0], q[1]));   // the last stretch of the branch: levelled to the expressway, blending into the natural ground further out
+      bed(tail, (q, i) => { const d = Math.hypot(q[0] - BEND[0], q[1] - BEND[1]); const t = Math.min(1, Math.max(0, (d - 20) / 130)); return flat + (nat[i] - flat) * t * t * (3 - 2 * t); });
+    }
+    // ---- the SERVICE ROAD on the other (west) side of the expressway: it runs beside it, joined to it by a junction at each end, and the roadside buildings stand along it
+    {
+      const westSign = Math.sign(nrm0[0] * -1) || 1;                                                           // +1 when the west is the right normal's side
+      const iS = E.pts.findIndex((p) => p[1] >= -560), iN = E.pts.findIndex((p) => p[1] >= 250);
+      const JS = junction('svc-south', iS, westSign), JN = junction('svc-north', iN, westSign);
+      const a = JS.BEND, b = JN.BEND, svc = lay([a, [(a[0] * 2 + b[0]) / 3, (a[1] * 2 + b[1]) / 3], [(a[0] + b[0] * 2) / 3, (a[1] + b[1] * 2) / 3], b], 'svc-road', { kind: 'street', width: 8 }); svc.mark = true;
+      EXPRESSWAY_ROUTE.service = svc; EXPRESSWAY_ROUTE.serviceX = a[0];
+      // the roadside plain: dead level and clear of trees from the expressway across the service road to 50 m beyond it (the buildings stand here)
+      for (let a = 0; a < svc.pts.length - 1; a += 8) { const c = svc.pts.slice(a, Math.min(svc.pts.length, a + 9)).map((q) => [q[0], q[1], flat]), m = 56 + 40 + 2; CORRIDORS.push({ pts: c, r: 56, blend: 40, x0: Math.min(...c.map((q) => q[0])) - m, x1: Math.max(...c.map((q) => q[0])) + m, z0: Math.min(...c.map((q) => q[1])) - m, z1: Math.max(...c.map((q) => q[1])) + m }); }
+      for (let z = svc.pts[0][1] - 20; z < svc.pts.at(-1)[1] + 30; z += 40) { addKeepOut(a[0] - 26, z, 48); addKeepOut(a[0] + 40, z, 30); }
+    }
+  }
+}
+
 // ---- finally: any road that still stops in the middle of nowhere is joined to the nearest road
 const STREET_X = [-108, -72, -36, 0, 36, 72, 108], STREET_Z = [78, 114, 150, 186, 222];
 const onCityStreet = (x, z) => cityWedge(x, z, 4) && (STREET_X.some((q) => Math.abs(x - q) < 8) || STREET_Z.some((q) => Math.abs(z - q) < 8));
@@ -399,8 +535,9 @@ export function joinDeadEnds(passes = 4) {
   for (let pass = 0; pass < passes; pass++) {
     let fixed = 0;
     for (const r of [...ROUTES]) {
-      if (r.kind === 'rail' || r.closed || r.id === 'mud-loop' || r.id === 'hub-ring') continue;
+      if (r.kind === 'rail' || r.closed || r.id === 'mud-loop' || r.id === 'hub-ring' || /^city2-/.test(r.id ?? '')) continue;   // (Guwahati's streets are a closed grid: their overshooting ends lie on the boundary streets)
       for (const end of [r.pts[0], r.pts.at(-1)]) {
+        if (r.keepEnd?.includes(end)) continue;                                                       // (the expressway's tunnel end is a real end)
         if (touches(r, end[0], end[1])) continue;
         if (heightAt(end[0], end[1]) < waterLevelAt(end[0], end[1]) + 0.6) continue; // a ramp that runs into the water is a landing, not a dead end
         const others = ROUTES.filter((o) => o !== r && o.kind !== 'rail' && !o.id?.startsWith('link-'));
@@ -446,7 +583,8 @@ export function roadGraph(tol = 10) {
   const node = new Map(routes.map((r, i) => [r, name(r, i)])), parent = new Map();
   const find = (a) => { if (!parent.has(a)) parent.set(a, a); while (parent.get(a) !== a) { parent.set(a, parent.get(parent.get(a))); a = parent.get(a); } return a; };
   const join = (a, b) => parent.set(find(a), find(b));
-  routes.forEach((r) => find(node.get(r))); BRIDGES.forEach((_, i) => find(`bridge-${i}`)); find('CITY');
+  routes.forEach((r) => find(node.get(r))); BRIDGES.forEach((b, i) => { find(`bridge-${i}`); }); find('CITY');
+  BRIDGES.forEach((b, i) => { if (b.routeId) { const r = routes.find((q) => q.id === b.routeId); if (r) join(`bridge-${i}`, node.get(r)); } });   // (a flyover lies on its own road)
   const dangling = [];
   for (const r of routes) {
     if (r.closed || r.id === 'mud-loop' || r.id === 'hub-ring') { /* closed circuits have no ends, but they still have to join something below */ }
@@ -459,7 +597,7 @@ export function roadGraph(tol = 10) {
       BRIDGES.forEach((b, i) => { const hl = b.length / 2; if ([-1, 1].some((sg) => Math.hypot(b.x + b.dirx * hl * sg - e[0], b.z + b.dirz * hl * sg - e[1]) < tol)) { join(node.get(r), `bridge-${i}`); hit = true; } });
       if (onCityStreet(e[0], e[1])) { join(node.get(r), 'CITY'); hit = true; }
       anyHit ||= hit;
-      if (!circuit && !hit && heightAt(e[0], e[1]) >= waterLevelAt(e[0], e[1]) + 0.6) dangling.push(`${node.get(r)}@${Math.round(e[0])},${Math.round(e[1])}`);
+      if (!circuit && !hit && !r.keepEnd?.includes(e) && heightAt(e[0], e[1]) >= waterLevelAt(e[0], e[1]) + 0.6) dangling.push(`${node.get(r)}@${Math.round(e[0])},${Math.round(e[1])}`);
     }
     if (circuit && !anyHit) dangling.push(`${node.get(r)} (a closed circuit joined to nothing)`);
   }
@@ -488,3 +626,4 @@ export function roadGraph(tol = 10) {
     if (!linked) break;
   }
 }
+export { lay, planThrough, roadSamples };   // (railwayBridges.js adds Guwahati's North Road and its flyover once the railway exists)

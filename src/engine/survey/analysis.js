@@ -10,7 +10,7 @@ const MIN_CELLS = 6;      // at least 24 m2 above threshold
 const MIN_SUPPORT = 3;    // ... and backed by at least this many readings near its peak
 
 /** which polarities count as anomalous for each sensor / channel */
-const SIGNS = { mag: [1], gpr: [1], emi: [1], ip: [1], res: [-1, 1], seis: [-1, 1], gamma: [1] };
+const SIGNS = { mag: [1], gpr: [1], emi: [1], ip: [1], res: [-1, 1], seis: [-1, 1], gamma: [1], grav: [1, -1] };
 
 /** headline + meaning of a single-instrument anomaly */
 const STRONG = 15; // residual z-score of a "strong" anomaly
@@ -27,6 +27,7 @@ export function describe(sensor, ch, sign, strength, elong) {
     case 'emi': return { title: 'HIGH CONDUCTIVITY ZONE', text: 'Conductive sulphide or graphite, metal, clay or saline water.' };
     case 'ip': return { title: 'HIGH CHARGEABILITY ANOMALY', text: 'Disseminated sulphides (possible copper) or graphite. Clay gives weak false positives.' };
     case 'res': return sign < 0 ? { title: 'LOW RESISTIVITY ZONE', text: 'Conductive mineralisation, clay, a wet fracture or groundwater.' } : { title: 'RESISTIVE BODY', text: 'Silicified rock, quartz veins, pegmatite or an air-filled void.' };
+    case 'grav': return sign > 0 ? { title: strong ? 'STRONG GRAVITY HIGH' : 'GRAVITY HIGH', text: 'Dense buried mass: heavy ore (iron, magnetite, nickel, tungsten, tin) or a dense intrusion.' } : { title: 'GRAVITY LOW', text: 'Light ground: a void or cave, clay, graphite or weathered rock.' };
     case 'seis': return sign < 0 ? { title: 'LOW-VELOCITY ZONE', text: 'Fractured or weathered rock, a fault or a cavity.' } : { title: 'HIGH-VELOCITY BODY', text: 'Dense competent rock: an intrusion or massive mineralisation.' };
     default: return { title: 'SUBSURFACE STRUCTURAL ANOMALY', text: 'Strong radar reflector: buried body, cavity, boulders or a layer boundary.' };
   }
@@ -144,6 +145,7 @@ export function interpret(anoms, x, z, r = 28, layer = null) {
   const linear = near.find((a) => a.sensor === 'mag' && a.elong > 3);
   const M = near.find((a) => a.sensor === 'mag' && a.elong <= 3), Ms = near.find((a) => a.sensor === 'mag' && a.elong <= 3 && a.zscore >= STRONG);
   const I = has('ip'), E = has('emi'), Rl = has('res', null, -1), Rh = has('res', null, 1);
+  const Gp = has('grav', null, 1);
   const K = has('gamma', 'K'), U = has('gamma', 'U'), Th = has('gamma', 'Th'), G = has('gpr'), Vl = has('seis', null, -1), Vh = has('seis', null, 1);
   const sensors = new Set(near.map((a) => a.sensor));
   let title = null, text = '', targets = [];
@@ -151,6 +153,8 @@ export function interpret(anoms, x, z, r = 28, layer = null) {
   else if (I && (M || E || Rl || K)) { title = 'POSSIBLE COPPER-BEARING MINERALISATION'; text = 'Chargeable zone with a supporting magnetic / conductive / potassic response: disseminated sulphide signature.'; targets = ['copper', 'silver', 'cobalt']; }
   else if (Th && U && M) { title = 'POTENTIAL REE / CEE INTEREST'; text = 'Thorium + uranium + magnetics together: carbonatite / alkaline-intrusion style signature. Needs digging to confirm.'; targets = ['ree', 'cee', 'thorium']; }
   else if (E && I && !M) { title = 'CONDUCTIVE + CHARGEABLE BODY'; text = 'Graphite or sulphides, but black shale gives the same response.'; targets = ['graphite', 'silver']; }
+  else if (Gp && Ms) { title = 'DENSE MAGNETIC BODY: IRON ORE'; text = 'A gravity high on a strong magnetic high: massive magnetite or iron formation.'; targets = ['magnetite', 'iron']; }
+  else if (Gp && !M && !K && !U && !Th) { title = 'DENSE NON-MAGNETIC BODY'; text = 'Heavy but not magnetic: tungsten / tin / sulphide, or a dense dyke. Add a conductivity or gamma pass.'; targets = ['tungsten', 'tin', 'nickel', 'cobalt']; }
   else if (Ms) { title = 'POSSIBLE MAGNETITE / IRON ORE'; text = 'Compact strong magnetic source. A dyke would look long and narrow.'; targets = ['magnetite', 'iron']; }
   else if (linear && !M) { title = 'LINEAR MAGNETIC FEATURE'; text = 'Long, narrow magnetic high: most likely a barren dyke. Low priority.'; targets = []; }
   else if (U && U.zscore > 10 && !Th) { title = 'URANIUM TARGET'; text = 'Strong uranium-channel response with little thorium.'; targets = ['uranium']; }

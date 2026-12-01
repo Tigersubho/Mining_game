@@ -70,7 +70,7 @@ describe('underwater optics', () => {
     const a = underwaterOptics(1), b = underwaterOptics(15), c = underwaterOptics(80);
     expect(a.f).toBe(1);
     expect(b.light).toBeLessThan(a.light);
-    expect(c.light).toBeGreaterThan(0.02); // never total darkness (the headlamp / sub lights do the rest)
+    expect(c.light).toBeGreaterThan(0.02); // never total darkness (the headlamp does the rest)
     expect(b.fog).toBeGreaterThan(a.fog);
     expect(c.fog).toBeLessThan(0.2);
   });

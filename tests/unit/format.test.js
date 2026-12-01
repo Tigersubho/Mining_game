@@ -26,8 +26,8 @@ describe('format', () => {
 
 describe('settings', () => {
   it('fills defaults and clamps bad values', () => {
-    expect(sanitizeSettings({})).toEqual({ sensitivity: 1, quality: 'high', invertY: false });
-    expect(sanitizeSettings({ sensitivity: 99, quality: 'ultra', invertY: 'yes' })).toEqual({ sensitivity: 2.5, quality: 'high', invertY: false });
+    expect(sanitizeSettings({})).toMatchObject({ sensitivity: 1, quality: 'high', invertY: false, tod: 'day', audio: { master: 0.8, music: 0.5, ambience: 0.8, effects: 0.8 } });
+    expect(sanitizeSettings({ sensitivity: 99, quality: 'ultra', invertY: 'yes' })).toMatchObject({ sensitivity: 2.5, quality: 'high', invertY: false });
     expect(sanitizeSettings({ sensitivity: -1 }).sensitivity).toBe(0.2);
     expect(sanitizeSettings(null).quality).toBe('high');
     expect(sanitizeSettings({ quality: 'low' }).quality).toBe('low');

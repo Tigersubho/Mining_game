@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import { store, useGame } from '../ui/store';
 import { engine } from '../ui/engine';
 import { saveSettings } from '../ui/settings';
@@ -41,7 +42,9 @@ function Slider({ label, value, min, max, step, onChange }) {
 }
 
 export function PauseMenu() {
-  const settings = useGame('settings'), touch = useGame('touch');
+  const settings = useGame('settings'), touch = useGame('touch'), [tab, setTab] = useState('game');
+  const au = settings.audio ?? { master: 0.8, music: 0.5, ambience: 0.8, effects: 0.8 };
+  const setAudio = (patch) => { const s = { ...settings, audio: { ...au, ...patch } }; store.set({ settings: s }); saveSettings(s); engine.current?.audio?.unlock(); };
   const update = (patch) => {
     const s = { ...settings, ...patch };
     store.set({ settings: s });
@@ -54,18 +57,35 @@ export function PauseMenu() {
       <div className="panel menu">
         <h3 className="panel-title">PAUSED</h3>
         <button className="btn primary" onClick={begin}>RESUME</button>
-        <div className="settings">
+        <div className="menu-row"><button className={`btn ${tab === 'game' ? 'primary' : ''}`} onClick={() => setTab('game')}>SETTINGS</button><button className={`btn ${tab === 'sound' ? 'primary' : ''}`} onClick={() => setTab('sound')}>♪ MUSIC &amp; SOUND</button></div>
+        {tab === 'sound' && <div className="settings">
+          <Slider label="MASTER VOLUME" value={au.master} min={0} max={1} step={0.05} onChange={(v) => setAudio({ master: v })} />
+          <Slider label="MUSIC" value={au.music} min={0} max={1} step={0.05} onChange={(v) => setAudio({ music: v })} />
+          <Slider label="AMBIENCE (CITY, JUNGLE, OFFICES)" value={au.ambience} min={0} max={1} step={0.05} onChange={(v) => setAudio({ ambience: v })} />
+          <div className="menu-row"><button className="btn" onClick={() => setAudio({ master: au.master > 0 ? 0 : 0.8 })}>{au.master > 0 ? 'MUTE ALL' : 'UNMUTE'}</button><button className="btn" onClick={() => engine.current?.audio?.preview()}>TEST SOUND</button></div>
+        </div>}
+        {tab === 'game' && <div className="settings">
           <Slider label="LOOK SENSITIVITY" value={settings.sensitivity} min={0.2} max={2.5} step={0.1} onChange={(v) => update({ sensitivity: v })} />
           <label className="field"><span>GRAPHICS</span>
             <select value={settings.quality} onChange={(e) => update({ quality: e.target.value })}>
               <option value="low">LOW - best battery</option><option value="medium">MEDIUM</option><option value="high">HIGH</option>
             </select>
           </label>
+          <label className="field"><span>TIME OF DAY (F6) / PHOTO MODE (F7)</span>
+            <select value={settings.tod ?? 'day'} onChange={(e) => update({ tod: e.target.value })}>
+              <option value="day">DAY</option><option value="evening">EVENING</option><option value="night">NIGHT</option><option value="auto">AUTO CYCLE (24 min)</option>
+            </select>
+          </label>
           <label className="field check"><span>INVERT LOOK (Y)</span><input type="checkbox" checked={settings.invertY} onChange={(e) => update({ invertY: e.target.checked })} /></label>
-        </div>
+        </div>}
         <div className="menu-row">
           <button className="btn" onClick={fullscreen}>FULLSCREEN</button>
-          <button className="btn" onClick={() => { engine.current?.player.respawn(); begin(); }}>RETURN TO HUB</button>
+          <button className="btn" onClick={() => { engine.current?.player.respawn(1); begin(); }}>RETURN TO HUB</button>
+          <button className="btn" title="Erase all saved progress and start the game fresh" onClick={() => {
+            if (!window.confirm('Reset the game? All saved progress (SHMS, AORVIS contracts, findings) will be erased and the game restarts fresh.')) return;
+            try { ['mining-haven-aorvis-v1', 'mining-haven-shms-v2'].forEach((k) => localStorage.removeItem(k)); } catch { /* private mode */ }
+            window.location.reload();
+          }}>RESET</button>
         </div>
         {!touch && <p className="fine">W A S D move - SHIFT sprint - SPACE jump - F pickaxe - E / click use - M map</p>}
       </div>

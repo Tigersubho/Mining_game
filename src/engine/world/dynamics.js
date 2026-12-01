@@ -26,7 +26,7 @@ export class Dynamics {
     this.world = world;
     const std = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 0.85, flatShading: true, ...o });
     this.kinds = {
-      cone: new Kind(scene, new THREE.ConeGeometry(0.17, 0.6, 8), std(), 80),
+      cone: new Kind(scene, new THREE.ConeGeometry(0.2, 0.7, 8), std(), 80),
       barrel: new Kind(scene, new THREE.CylinderGeometry(0.3, 0.3, 1, 12), std({ metalness: 0.4, roughness: 0.6 }), 80),
       crate: new Kind(scene, new THREE.BoxGeometry(1, 1, 1), std(), 80),
     };
@@ -37,15 +37,15 @@ export class Dynamics {
     if (k.items.length >= k.max) return;
     const R = this.R;
     let desc, cdesc;
-    if (kind === 'cone') cdesc = R.ColliderDesc.cylinder(0.3, 0.16).setDensity(0.5);
+    if (kind === 'cone') cdesc = R.ColliderDesc.cylinder(0.35, 0.19).setDensity(0.5);
     else if (kind === 'barrel') cdesc = R.ColliderDesc.cylinder(0.5, 0.3).setDensity(0.8);
     else cdesc = R.ColliderDesc.cuboid(0.5 * s, 0.5 * s, 0.5 * s).setDensity(0.5);
-    const half = kind === 'cone' ? 0.3 : kind === 'barrel' ? 0.5 : 0.5 * s;
+    const half = kind === 'cone' ? 0.35 : kind === 'barrel' ? 0.5 : 0.5 * s;
     _q.setFromAxisAngle(_p.set(0, 1, 0), ry);
     desc = R.RigidBodyDesc.dynamic()
       .setTranslation(x, y + half + 0.02, z)
       .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w })
-      .setLinearDamping(0.25).setAngularDamping(0.6).setCanSleep(true);
+      .setLinearDamping(0.25).setAngularDamping(0.6).setCanSleep(true).setCcdEnabled(true);   // (continuous collision: a fast crate or barrel can never tunnel through a thin roof)
     const body = this.world.createRigidBody(desc);
     this.world.createCollider(cdesc.setFriction(0.9).setRestitution(0.08), body);
     const idx = k.items.length;

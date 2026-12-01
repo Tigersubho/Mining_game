@@ -3,21 +3,21 @@ import { Motor } from './motor.js';
 import { moveVector, speedFor, bearingDeg, lerpAngle } from './intent.js';
 import { waterState } from './waterState.js';
 import { newBreath, stepBreath, ambientAtm, BREATH_SECONDS } from './breath.js';
-import { heightAt, regionName, regionWeights, waterLevelAt } from '../world/terrain.js';
+import { heightAt, regionName, regionWeights, waterLevelAt, inMap2 } from '../world/terrain.js';
 import { WORLD_R, DIVE } from '../config.js';
 import { clamp, damp, lerp } from '../math.js';
 import { notify } from '../../ui/store.js';
 import { insideCave } from '../ambience.js';
-import { sonarContacts, SONAR_RANGE } from '../gameplay/sonar.js';
+import { caveCameraDist } from './caveCamera.js';
+import { respawnPoint } from './respawn.js';
 import { newLamp, stepLamp, toggleLamp } from './headlamp.js';
-
-const BALLAST = { surface: 0, trim: 0.5, dive: 0.78 };   // tank level each mode aims for
-const NEXT_MODE = { surface: 'dive', dive: 'trim', trim: 'surface' };
+import { loadCharacter } from './loadCharacter.js';
+import { swapChar } from './skins.js';
 
 const CAM_HEIGHT = 1.55;
 const DIVE_SPEED = 2.8;
 
-/** Third-person player: input -> motor (physics) -> animation + chase camera. Also drives the submarine. */
+/** Third-person player: input -> motor (physics) -> animation + chase camera. */
 export class Player {
   constructor({ scene, camera, world, input, store, bubbles, character }) {
     Object.assign(this, { camera, world, input, store, bubbles });
@@ -33,7 +33,7 @@ export class Player {
     this.equipped = false; this.scuba = false; this.breath = newBreath();
     this.samples = {}; this.ore = 0;
     this.region = ''; this.underground = false;
-    this.vehicle = null; this.car = null; this.fleet = null; this.lookT = 0; this.ballast = 0; this.ballastMode = 'surface'; this.holdY = null; this.sonarOn = true; // 0 = blown (floats), 0.5 = neutral trim
+    this.seat = null; this.car = null; this.fleet = null; this.lookT = 0;
     this.camYaw = 0; this.camPitch = 0.38; this.camDist = 7.5; this.camNow = 7.5;
     this.camTarget = new THREE.Vector3();
     this.fov = 60; this.splashT = 0; this.hudT = 0; this.bubbleT = 0;
@@ -43,11 +43,32 @@ export class Player {
     this.respawn();
   }
 
-  respawn() { const s = this.world.spawn; this.teleport(s.x, s.z, s.yaw); }
+  /** change the body to another skin ('classic' | 'hero') on the spot: same clothes, tool, carried things and place. Returns the skin you got (classic when hero.glb cannot be loaded). */
+  async setSkin(key) {
+    if (key === this.char.skin) return key;
+    const next = await loadCharacter(this.world.propMat, key);
+    swapChar(this.char, next, { scuba: this.scuba, lamp: this.lamp.on }); this.char = next;
+    return next.skin;
+  }
+
+  /** sit on a seat from world/seats.js (the 1 key, gameplay/sit.js): the body stays put, the camera still looks around */
+  sitDown(seat) { this.seat = seat; this.vx = this.vz = 0; this.facing = seat.h; this.char.swingT = -1; }
+  standUp(x, z, yaw = this.facing, floor = this.pos.y) { this.seat = null; this.motor.teleport(x, floor, z); this.facing = yaw; this.visY = floor; }
+  updateSeated(dt) {
+    const s = this.seat; this.motor.teleport(s.x, s.floor, s.z); this.vx = this.vz = 0; this.facing = s.h; this.visY = s.floor + (s.seatH - 0.5);
+    this.char.root.position.set(s.x, this.visY, s.z); this.char.root.rotation.y = s.h;
+    this.char.update(dt, { speed: 0, grounded: true, vy: 0, swimming: false, sitting: true });
+    this.updateCamera(dt); this.state = 'SEATED'; this.updateHud(dt);
+  }
+  /** back to a safe spot of the map you are in (Map 2: the beach settlement at the pier gate). `map` = 1 sends you home to Map 1 on purpose (through the portals, so the active map follows). */
+  respawn(map = inMap2(this.pos.x) ? 2 : 1) {
+    if (map === 1 && inMap2(this.pos.x) && this.switchMap) { this.switchMap(1); return; }
+    const s = respawnPoint(map, this.world.spawn); this.teleport(s.x, s.z, s.yaw);
+  }
 
   /** place on whatever solid surface is below `fromY` (defaults to terrain) */
   teleport(x, z, yaw = this.facing, fromY) {
-    if (this.vehicle) this.exitVehicle(true);
+    this.seat = null;
     if (this.car) this.exitCar(true);
     if (this.drone) this.exitDrone(true);
     const y = fromY === undefined ? heightAt(x, z) : this.world.physics.col.groundY(x, z, fromY, this.motor.body) ?? heightAt(x, z);
@@ -88,17 +109,17 @@ export class Player {
   /** Q: swap pickaxe <-> hand sensor */
   swapTool() {
     const s = this.survey;
-    if (this.car || this.drone || this.vehicle || this.char.swingT >= 0) return;
+    if (this.car || this.drone || this.char.swingT >= 0) return;
     if (!s?.sensor || s.mode !== 'hand') return notify(this.store, 'No hand-mounted sensor fitted. Press U for the equipment menu', 'warn');
     this.setTool(s.tool === 'sensor' ? 'pick' : 'sensor', true);
     notify(this.store, s.tool === 'sensor' ? 'Survey sensor in hand' : 'Pickaxe in hand', 'info');
   }
 
   /** movement input, or none while a full-screen menu is open */
-  move() { return this.store.get().surveyMenu ? { x: 0, y: 0 } : this.input.move(); }
+  move() { const st = this.store.get(); return st.surveyMenu || st.shms?.open || st.aorvis?.open || st.ats?.panel || st.talk || st.transition ? { x: 0, y: 0 } : this.input.move(); }
 
   toggleScuba() {
-    if (this.vehicle || this.car) return;
+    if (this.car) return;
     this.scuba = !this.scuba;
     this.char.setScuba(this.scuba);
     this.store.set({ scuba: this.scuba });
@@ -107,7 +128,7 @@ export class Player {
 
   swing() {
     if (this.car || this.drone) return;
-    if (this.vehicle) return this.sampleFromSub();
+    if (this.char.held) return notify(this.store, 'Your hands are full: press 0 to stow what you are carrying', 'info');
     if (!this.equipped) return notify(this.store, 'Equip the pickaxe first (F)', 'warn');
     if (this.char.tool === 'sensor') return this.survey?.addMarker(this.pos.x, this.pos.z); // with the sensor in hand, E drops a marker here
     this.char.swing();
@@ -174,76 +195,6 @@ export class Player {
     this.updateHud(dt);
   }
 
-  // ----------------------------------------------------------- submarine
-  nearSub() {
-    const s = this.world.sub.sub.pos;
-    return Math.hypot(s.x - this.pos.x, s.z - this.pos.z) < 7 && Math.abs(s.y - this.pos.y) < 6;
-  }
-
-  toggleVehicle() {
-    if (this.car) return;
-    if (this.vehicle) return this.exitVehicle();
-    if (!this.nearSub()) return notify(this.store, 'No vehicle within reach', 'warn');
-    this.vehicle = this.world.sub;
-    this.vehicle.boarded = true;
-    this.motor.collider.setEnabled(false);
-    this.char.root.visible = false;
-    this.camDist = 14; this.camNow = 14;
-    this.ballast = 0; this.ballastMode = 'surface'; this.holdY = null; this.sonarOn = true; this.vehicle.lights = true;
-    notify(this.store, 'Boarded submarine. B ballast (surface / dive / trim), Space / C thrusters up / down, L lights, N sonar, V exit', 'info');
-  }
-
-  exitVehicle(silent = false) {
-    const v = this.vehicle;
-    if (!v) return;
-    const s = v.sub.pos, r = v.sub.body.rotation();
-    const q = new THREE.Quaternion(r.x, r.y, r.z, r.w), up = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
-    const surfaced = v.sub.depth() < 1.6;
-    this.vehicle = null; v.boarded = false; v.input = null; v.lights = false;
-    this.motor.collider.setEnabled(true);
-    this.char.root.visible = true;
-    this.motor.teleport(s.x + up.x * 1.9, surfaced ? s.y + 1.5 : s.y + 0.8, s.z + up.z * 1.9);
-    this.world.step(1 / 60);
-    this.camDist = 7.5; this.camNow = 7.5;
-    if (!silent) notify(this.store, surfaced ? 'Left the submarine' : 'Left the submarine - underwater!', 'warn');
-  }
-
-  sampleFromSub() {
-    const sub = this.vehicle.sub, h = sub.heading(), p = sub.pos;
-    const res = this.world.ore.hit(p.x, p.z, Math.sin(h), Math.cos(h), 8, p.y, 7);
-    this.collect(res, () => notify(this.store, 'Nothing in range of the sampling arm', 'warn'));
-  }
-
-  updateVehicle(dt) {
-    const { input } = this, v = this.vehicle, sub = v.sub;
-    if (input.take('ballast')) {
-      this.ballastMode = NEXT_MODE[this.ballastMode];
-      notify(this.store, { surface: 'Ballast blown: the submarine rises and floats', dive: 'Flooding ballast: the submarine dives', trim: 'Ballast neutral: holding depth' }[this.ballastMode], 'info');
-    }
-    if (input.take('lights')) v.lights = !v.lights;
-    if (input.take('sonar')) this.sonarOn = !this.sonarOn;
-    const mv = this.move(), heave = (input.held('ascend') ? 1 : 0) - (input.held('descend') ? 1 : 0);
-    // the tanks fill / empty gradually, so a dive or a rise builds up instead of snapping
-    const aim = BALLAST[this.ballastMode];
-    this.ballast += clamp(aim - this.ballast, -dt * 0.3, dt * 0.3);
-    // neutral trim holds the depth where you let go of the thrusters
-    if (heave || this.ballastMode !== 'trim' || sub.depth() < 1.5) this.holdY = null;
-    else if (this.holdY === null) this.holdY = sub.pos.y;
-    const level = waterLevelAt(sub.pos.x, sub.pos.z);
-    v.input = { throttle: mv.y, yaw: -mv.x, ballast: this.ballast, heave, level, holdY: this.holdY };
-    input.take('jump');
-    const p = sub.pos;
-    this.pos.x = p.x; this.pos.y = p.y; this.pos.z = p.z;
-    this.motor.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
-    this.facing = sub.heading();
-    this.swimming = false; this.diving = false; this.water = 'sub';
-    this.state = 'SUBMERSIBLE';
-    this.camTarget.set(p.x, p.y + 1.2, p.z);
-    this.visY = p.y;
-    this.updateCamera(dt, true);
-    this.updateHud(dt);
-  }
-
   // ----------------------------------------------------------- cars (K)
   nearCar() {
     const r = this.survey?.rover;
@@ -251,26 +202,43 @@ export class Player {
     return this.fleet?.nearest(this.pos.x, this.pos.y, this.pos.z) ?? null;
   }
 
+  /** the U menu: put one of your own vehicles (bike, tuktuk, pickup truck) just ahead of you; K then rides it */
+  spawnVehicle(kind) {
+    if (this.car || this.drone) { notify(this.store, 'Leave your current vehicle first (K)', 'warn'); return false; }
+    if (this.water === 'dive' || this.swimming) { notify(this.store, 'Get out of the water first', 'warn'); return false; }
+    const v = this.fleet?.spawnPersonal(kind, this.pos.x, this.pos.z, this.facing);
+    if (!v) return false;
+    notify(this.store, `${v.spec.name} ready - walk up and press K to ride it`, 'ok');
+    return true;
+  }
+
   toggleCar() {
     if (this.drone) return;
     if (this.car) return this.exitCar();
-    if (this.vehicle || this.water === 'dive') return;
+    if (this.water === 'dive') return;
     if (this.enterDrone()) return;
     const v = this.nearCar();
     if (!v) return notify(this.store, 'No vehicle within reach (K)', 'warn');
     this.car = v; this.fleet.board(v);
     this.motor.collider.setEnabled(false);
     this.char.root.visible = false;
-    this.camDist = 11; this.camNow = 11; this.lookT = 9;
-    notify(this.store, `Driving the ${v.spec.name}. W/S throttle, A/D steer, Shift boost, Space brake, K exit`, 'info');
+    this.camDist = v.spec.plane ? 24 : v.spec.len > 12 ? 30 : v.spec.flies ? 16 : 11; this.camNow = this.camDist; this.lookT = 9;   // (the aircraft are bigger: the camera sits further back)
+    notify(this.store, v.spec.boat ? `Sailing the ${v.spec.name}. W/S throttle, A/D steer, K get out (onto the bank or pier)` : v.spec.plane ? `Flying the ${v.spec.name}. W/S power, A/D turn, Space nose up, C nose down, take off above ${Math.round(v.spec.rotate * 3.6)} km/h, K exit (stopped, on the ground)` : v.spec.flies ? `Flying the ${v.spec.name}. Space climb, C descend, W/S forward/back, A/D turn, K exit (land first)` : `Driving the ${v.spec.name}. W/S throttle, A/D steer, Shift boost, Space brake, K exit`, 'info');
   }
 
   exitCar(silent = false) {
     const v = this.car;
     if (!v) return;
+    if (v.spec.flies && !silent) {                                    // a helicopter can only be left on the ground
+      const gh = Math.max(this.world.physics.col.groundY(v.x, v.z, v.y + 3, this.motor.body) ?? heightAt(v.x, v.z), heightAt(v.x, v.z));
+      if (v.y - gh > 1.2 || v.air) return notify(this.store, 'Land first: you cannot get out in the air', 'warn');
+      if (v.spec.plane && Math.abs(v.speed) > 1.5) return notify(this.store, 'Stop the aeroplane first (S brakes on the ground)', 'warn');
+      if (waterLevelAt(v.x, v.z) > gh + 0.2) return notify(this.store, 'Land on dry ground to get out', 'warn');
+    }
     const col = this.world.physics.col, c = Math.cos(v.h), s = Math.sin(v.h), off = v.spec.len > 7 ? 3.2 : 2.2;
     let x = v.x + c * off, z = v.z - s * off; // driver's side first, then the other
     if (heightAt(x, z) < waterLevelAt(x, z) - 0.3) { x = v.x - c * off; z = v.z + s * off; }
+    if (v.spec.boat) for (let r = 3; r <= 14; r += 2) for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, px = v.x + Math.cos(a) * r, pz = v.z + Math.sin(a) * r; if (heightAt(px, pz) > waterLevelAt(px, pz) + 0.1) { x = px; z = pz; r = 99; break; } }   // (from a boat: step onto the nearest dry ground, else swim)
     const y = col.groundY(x, z, v.y + 3, this.motor.body) ?? heightAt(x, z);
     this.car = null; this.fleet.release(v);
     this.motor.collider.setEnabled(true);
@@ -285,7 +253,8 @@ export class Player {
 
   updateCar(dt) {
     const { input, car: v, pos } = this, mv = this.move();
-    const ctl = { throttle: mv.y, steer: mv.x, boost: input.sprint(), brake: input.held('ascend') };
+    const ctl = { throttle: mv.y, steer: mv.x, boost: input.sprint(), brake: input.held('ascend') || !!this.store.get().transition, lift: (input.held('ascend') ? 1 : 0) - (input.held('descend') ? 1 : 0) };
+    if (v.spec.flies) ctl.brake = false;
     v.adjust?.(ctl, dt); // the survey rover's terrain limits
     this.fleet.drive(v, ctl, dt);
     input.take('jump');
@@ -293,7 +262,7 @@ export class Player {
     this.motor.body.setTranslation({ x: v.x, y: v.y + 1, z: v.z }, true);
     this.facing = v.h; this.vx = Math.sin(v.h) * v.speed; this.vz = Math.cos(v.h) * v.speed;
     this.swimming = this.diving = false; this.water = 'dry'; this.underground = insideCave(this.world.caves, v.x, v.z, v.y) > 0;
-    this.state = v.boosting ? 'BOOST' : 'DRIVING';
+    this.state = v.spec.plane ? (v.stall ? 'STALL' : v.air ? 'FLYING' : 'TAXI') : v.boosting ? 'BOOST' : 'DRIVING';
     if (this.lookT > 1.5 && Math.abs(v.speed) > 2) this.camYaw = lerpAngle(this.camYaw, v.h + (v.speed < 0 ? 0 : Math.PI), 1 - Math.exp(-2.2 * dt));
     this.camTarget.set(v.x, v.y + 1.5, v.z);
     this.visY = v.y;
@@ -311,10 +280,9 @@ export class Player {
     if (input.take('swing')) this.swing();
     if (input.take('respawn')) this.respawn();
     if (input.take('scuba')) this.toggleScuba();
-    if (input.take('board')) this.toggleVehicle();
     if (input.take('drive')) this.toggleCar();
     if (input.take('tool')) this.swapTool();
-    if (!this.vehicle && input.take('lights')) this.toggleHeadlamp();
+    if (input.take('lights')) this.toggleHeadlamp();
     { // headlamp battery: drains while on, recharges while off (slowly in the dark)
       const depthNow = Math.max(0, waterLevelAt(pos.x, pos.z) - pos.y);
       const r = stepLamp(this.lamp, dt, { dark: this.underground || (this.diving && depthNow > 6) });
@@ -324,10 +292,9 @@ export class Player {
     }
     if (input.take('droneOff') && this.drone) this.exitDrone();
     this.lookT = Math.abs(look.x) + Math.abs(look.y) > 0.5 ? 0 : this.lookT + dt;
+    if (this.seat) return this.updateSeated(dt);
     if (this.drone) return this.updateDrone(dt);
     if (this.car) return this.updateCar(dt);
-    if (this.vehicle) return this.updateVehicle(dt);
-    input.take('ballast'); input.take('lights'); input.take('sonar');
 
     this.underground = insideCave(world.caves, pos.x, pos.z, pos.y) > 0;
     const level = waterLevelAt(pos.x, pos.z);
@@ -358,7 +325,7 @@ export class Player {
     } else if (this.water === 'surface') step.swimY = level - 1.05 + Math.sin(time * 2.3) * 0.05;
     motor.step(dt, step);
     const r = Math.hypot(pos.x, pos.z);
-    if (r > WORLD_R + 4) motor.teleport(pos.x * (WORLD_R + 4) / r, pos.y, pos.z * (WORLD_R + 4) / r);
+    if (!inMap2(pos.x) && r > WORLD_R + 4) motor.teleport(pos.x * (WORLD_R + 4) / r, pos.y, pos.z * (WORLD_R + 4) / r);
     if (pos.y < -60) this.respawn();
 
     this.updateBreath(dt, level);
@@ -399,11 +366,12 @@ export class Player {
     if (!vehicle) { t.x = damp(t.x, pos.x, 16, dt); t.z = damp(t.z, pos.z, 16, dt); t.y = damp(t.y, this.visY + CAM_HEIGHT, 10, dt); }
     const cp = Math.cos(this.camPitch);
     const d = { x: Math.sin(this.camYaw) * cp, y: Math.sin(this.camPitch), z: Math.cos(this.camYaw) * cp };
-    const hit = this.world.physics.col.cast(t.x, t.y, t.z, d.x, d.y, d.z, this.camDist + 0.4, vehicle ? this.world.sub.sub.body : motor.body);
-    const want = hit === null ? this.camDist : clamp(hit - 0.5, 1.4, this.camDist);
+    const hit = this.world.physics.col.cast(t.x, t.y, t.z, d.x, d.y, d.z, this.camDist + 0.4, motor.body);
+    let want = hit === null ? this.camDist : clamp(hit - 0.5, 1.4, this.camDist);
+    if (this.underground && !vehicle) want = caveCameraDist(this.world.caves, this.pos, t, d, want);   // (the cave's own walls and ceiling slab are not always colliders: never put the lens inside solid rock)
     this.camNow = damp(this.camNow, want, want < this.camNow ? 22 : 4, dt);
     cam.position.set(t.x + d.x * this.camNow, t.y + d.y * this.camNow, t.z + d.z * this.camNow);
-    if (!this.underground && !this.diving && !vehicle) cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.35);
+    if (!this.underground && !this.diving && !vehicle && !(inMap2(pos.x) ? this.world.tunnel2 : this.world.tunnel)?.inside(pos.x, pos.y, pos.z)) cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.35);   // (inside the expressway tunnel the hill is above the camera: no clamp)
     cam.lookAt(t.x, t.y + 0.1, t.z);
     const fov = 60 + clamp((Math.hypot(this.vx, this.vz) - 5) * 1.6, 0, 7);
     this.fov = damp(this.fov, fov, 4, dt);
@@ -422,16 +390,15 @@ export class Player {
       notify(this.store, name, 'zone');
     }
     const fx = Math.sin(this.facing), fz = Math.cos(this.facing);
-    const near = !this.vehicle && world.ore.nearest(pos.x, pos.z, fx, fz, 4.2, pos.y);
+    const near = world.ore.nearest(pos.x, pos.z, fx, fz, 4.2, pos.y);
     let hint = '';
     const sv = this.survey, nearDrone = !this.drone && !this.car && this.nearDrone();
     if (this.drone) hint = 'WASD FLY - SPACE / C ALTITUDE - SHIFT FAST - Z MAP - X SAVE ANOMALY - O DRONE OFF';
     else if (this.car === sv?.rover) hint = `SURVEY ROVER - TERRAIN ${sv.rover.terrain.label} - Z MAP - X SAVE - K EXIT`;
-    else if (this.car) hint = 'SHIFT BOOST - SPACE BRAKE - K EXIT';
-    else if (this.vehicle) hint = 'B BALLAST - L LIGHTS - N SONAR - E SAMPLE - V EXIT';
+    else if (this.car?.spec.plane) hint = this.car.stall ? 'STALL - PUSH THE NOSE DOWN (C) AND ADD POWER (W)' : this.car.air ? 'W/S POWER - A/D TURN - SPACE NOSE UP - C NOSE DOWN - LAND AND STOP TO EXIT (K)' : `W POWER - TAKE OFF ABOVE ${Math.round(this.car.spec.rotate * 3.6)} KM/H WITH SPACE - S BRAKE - K EXIT`;
+    else if (this.car) hint = this.car.spec.flies ? 'SPACE CLIMB - C DESCEND - W/S FLY - A/D TURN - K EXIT (LAND FIRST)' : 'SHIFT BOOST - SPACE BRAKE - K EXIT';
     else if (nearDrone) hint = nearDrone.sensor ? 'K LAUNCH DRONE' : 'U MOUNT A SENSOR ON THE DRONE';
-    else if (!this.vehicle && this.nearCar()) hint = `K DRIVE ${this.nearCar().spec.name.toUpperCase()}`;
-    else if (this.nearSub()) hint = 'V BOARD SUBMARINE';
+    else if (this.nearCar()) hint = `K DRIVE ${this.nearCar().spec.name.toUpperCase()}`;
     else if (!this.lamp.on && (this.underground || (this.diving && Math.max(0, waterLevelAt(pos.x, pos.z) - pos.y) > 6))) hint = 'L - SWITCH ON HEADLAMP';
     else if (near) hint = this.equipped && this.char.tool !== 'sensor' ? 'ROCK OUTCROP - SWING THE PICKAXE TO BREAK IT OPEN' : 'ROCK OUTCROP - EQUIP THE PICKAXE (F) TO BREAK IT OPEN'; // (it looks like any rock: what is in it shows when it breaks)
     else {
@@ -444,17 +411,12 @@ export class Player {
       } else if (here) hint = pick ? 'AT TARGET - SWING THE PICKAXE TO DIG' : 'AT TARGET - Q / F FOR THE PICKAXE, THEN DIG';
       else if (this.equipped && this.char.tool === 'sensor') hint = 'SURVEYING - Z MAP - X SAVE ANOMALY - E MARK HERE - Q PICKAXE';
     }
-    const level = waterLevelAt(pos.x, pos.z), submerged = this.water === 'surface' || this.water === 'dive' || this.vehicle;
+    const level = waterLevelAt(pos.x, pos.z), submerged = this.water === 'surface' || this.water === 'dive';
     let dive = null;
-    if (this.vehicle) {
-      const s = this.vehicle.sub;
-      const vy = s.body.linvel().y, d = s.depth();
-      const status = d < 0.9 ? 'SURFACED' : this.holdY !== null && Math.abs(vy) < 0.3 ? 'HOLDING DEPTH' : vy < -0.25 ? 'DIVING' : vy > 0.25 ? 'RISING' : 'SUBMERGED';
-      dive = { mode: 'sub', depth: d, atm: ambientAtm(d), speed: s.speed(), battery: s.battery, trim: this.ballastMode === 'trim', lights: this.vehicle.lights, ballastMode: this.ballastMode, tank: this.ballast, status, heading: bearingDeg(s.heading()), sonar: this.sonarOn };
-    } else if (submerged) {
+    if (submerged) {
       const depth = Math.max(0, level - pos.y);
       dive = { mode: this.scuba ? 'scuba' : 'breath', depth, atm: ambientAtm(depth), air: this.breath.air / BREATH_SECONDS, tank: this.breath.tank, airSec: this.breath.air };
     }
-    this.store.set({ lamp: { on: this.lamp.on, battery: this.lamp.battery }, region: name, heading: bearingDeg(this.camYaw), x: pos.x, z: pos.z, elev: pos.y, speed: Math.hypot(this.vx, this.vz), state: this.state, hint, dive, scuba: this.scuba, sonar: this.vehicle && this.sonarOn ? { range: SONAR_RANGE, heading: this.vehicle.sub.heading(), contacts: sonarContacts(world.ore.nodes, this.vehicle.sub.pos, this.vehicle.sub.heading(), waterLevelAt(this.vehicle.sub.pos.x, this.vehicle.sub.pos.z)) } : null, drive: this.car ? { name: this.car.spec.name, speed: Math.abs(this.car.speed), top: this.car.spec.top, boostTop: this.car.spec.boost, boost: this.car.boost, boosting: this.car.boosting } : null });
+    this.store.set({ lamp: { on: this.lamp.on, battery: this.lamp.battery }, region: name, heading: bearingDeg(this.camYaw), x: pos.x, z: pos.z, elev: pos.y, speed: Math.hypot(this.vx, this.vz), state: this.state, hint, dive, scuba: this.scuba, drive: this.car ? { name: this.car.spec.name, speed: Math.abs(this.car.speed), top: this.car.spec.top, boostTop: this.car.spec.boost, boost: this.car.spec.plane ? this.car.thr : this.car.boost, boosting: this.car.boosting, ...(this.car.spec.plane ? { plane: true, thr: this.car.thr, alt: Math.max(0, this.car.agl ?? 0), air: !!this.car.air, stall: !!this.car.stall, climb: this.car.vy ?? 0 } : {}) } : null });
   }
 }

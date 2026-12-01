@@ -16,7 +16,7 @@ await installHelpers(page);
 await enter(page);
 // let the (slow, software) renderer yield so background GLB downloads can finish
 await page.evaluate(() => window.__game.setRendering(false));
-await page.waitForFunction(() => window.__game.scene.children.some((c) => c.userData.glb?.includes('tanker')) && !!window.__game.fleet.byId('gmc').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('taxi-1').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('jeep-1').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('jcb').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('pickup-1').mesh.children[0]?.userData?.glb && window.__game.world.sub.mesh.userData.prop.children.length > 0, { timeout: 150000 }).catch(() => console.log('models not all loaded'));
+await page.waitForFunction(() => window.__game.scene.children.some((c) => c.userData.glb?.includes('tanker')) && !!window.__game.fleet.byId('gmc').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('taxi-1').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('jeep-1').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('jcb').mesh.children[0]?.userData?.glb && !!window.__game.fleet.byId('pickup-1').mesh.children[0]?.userData?.glb, { timeout: 150000 }).catch(() => console.log('models not all loaded'));
 await page.evaluate(() => window.__game.setRendering(true));
 for (const s of shots) {
   await page.evaluate((s) => {

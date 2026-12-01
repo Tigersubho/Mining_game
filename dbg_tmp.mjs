@@ -1,0 +1,12 @@
+import { startServer, launch, openGame, waitReady } from './tests/uat/lib.mjs';
+const server = await startServer(3192), browser = await launch(), errors = [];
+const page = await openGame(browser, server.url, { errors });
+await waitReady(page);
+const client = await page.createCDPSession(); await client.send('Debugger.enable');
+let done; const got = new Promise((r) => (done = r));
+client.on('Debugger.paused', (e) => { done(e.callFrames.slice(0, 12).map((f) => `${f.functionName || '(anon)'} ${f.url.split('/').pop()}:${f.location.lineNumber}:${f.location.columnNumber}`)); });
+await page.click('.start .btn.primary');
+await new Promise((r) => setTimeout(r, 25000));
+client.send('Debugger.pause').catch(() => {});
+const frames = await Promise.race([got, new Promise((r) => setTimeout(() => r('no pause'), 20000))]);
+console.log(JSON.stringify(frames, null, 1)); await browser.close(); server.stop(); process.exit(0);

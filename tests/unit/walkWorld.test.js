@@ -44,7 +44,7 @@ describe('walkable world', () => {
 describe('every character has something to do and a suitable way to travel', () => {
   for (const type of Object.keys(ROLES)) {
     it(`${type}: can reach its places, and a stop for a vehicle it may ride (or rides nothing)`, () => {
-      const spawn = W.spawns.find((s) => s.type === type);
+      const spawn = [...W.spawns, ...W.crew, ...W.cityCrew].find((s) => s.type === type);
       const reachTags = tagsIn(spawn.node), role = ROLES[type];
       expect(role.visit.filter((t) => reachTags.has(t)).length).toBeGreaterThan(0);
       if (role.rides.length) {
