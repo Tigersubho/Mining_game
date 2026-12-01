@@ -616,7 +616,7 @@ export function SurveyMap() {
                   <span><b>W{w.id}</b> {w.title}</span>
                   <em title="Marker status">{w.state}{w.status === 'empty' ? ' - CLEAR IT WITH X' : ''} - {Math.round(w.dist)}m</em>
                   {w.status === 'active' && <button onClick={() => S.setTarget(w.id)}>{s.target?.id === w.id ? 'ON' : 'NAV'}</button>}
-                  {w.status === 'active' && w.layer === 'surface' && <button title={w.machine ? 'Estimated too deep for a pickaxe: send the excavator' : 'Estimated within pickaxe reach (1.5 m); the excavator works too'} className={w.machine ? 'need' : ''} onClick={() => S.callExcavator(S.waypoints.find((q) => q.id === w.id))}>EXCAVATE</button>}
+                  {w.status === 'active' && w.layer === 'surface' && <button title={w.water ? 'Ore under water: send the dredge boat' : w.machine ? 'Estimated too deep for a pickaxe: send the excavator' : 'Estimated within pickaxe reach (1.5 m); the excavator works too'} className={w.machine || w.water ? 'need' : ''} onClick={() => S.callExcavator(S.waypoints.find((q) => q.id === w.id))}>{w.water ? 'DREDGE' : 'EXCAVATE'}</button>}
                   {w.status === 'empty' && <button className="need" onClick={() => S.dismissWaypoint(w.id)} aria-label="Dismiss empty anomaly" title="Remove this marker: nothing was found here">X</button>}
                 </div>
               ))}

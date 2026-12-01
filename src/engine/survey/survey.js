@@ -409,6 +409,9 @@ export function createSurvey({ scene, world, store, player }) {
     return g;
   };
   const bodyIn = (x, z, layer) => geo.bodyAt(x, z, layer);
+  /** a boat / UAV echosounder survey runs in 'surface', but what it marks over open water lies in the bed: that is the 'water' layer (dredge boat, not excavator) */
+  const wayLayer = (w) => ((w.layer ?? 'surface') === 'surface' && waterLevelAt(w.x, w.z) - heightAt(w.x, w.z) > 0.3 ? 'water' : (w.layer ?? 'surface'));
+  S.wayLayer = wayLayer;
   const NO_MACHINE = 'An excavator cannot get into a cave: dig that rock with the pickaxe';
 
   /**
@@ -442,16 +445,16 @@ export function createSurvey({ scene, world, store, player }) {
    * scoops the soil out (about 15-40 s, longer the deeper it goes) and leaves whatever is down there exposed for you to collect.
    */
   S.callExcavator = (w = null) => {
-    const tw = w ?? S.waypoints.find((q) => q.id === S.target), layer = tw ? (tw.layer ?? 'surface') : layerNow(), water = layer === 'water';
+    const tw = w ?? S.waypoints.find((q) => q.id === S.target), x = tw ? tw.x : player.pos.x + Math.sin(player.facing) * 6, z = tw ? tw.z : player.pos.z + Math.cos(player.facing) * 6;
+    const layer = tw ? wayLayer(tw) : layerNow(), water = layer === 'water';
     if (!water && layer !== 'surface') return notify(store, NO_MACHINE, 'warn');
     const mach = water ? S.boatExc : S.exc, name = water ? 'The dredge boat' : 'The excavator';
     if (mach.busy && !(water && mach.state === 'returning')) return notify(store, `${name} is already on a job`, 'warn');
-    const x = tw ? tw.x : player.pos.x + Math.sin(player.facing) * 6, z = tw ? tw.z : player.pos.z + Math.cos(player.facing) * 6;
     const gy = heightAt(x, z);
     if (!water && gy < waterLevelAt(x, z) + 0.4) return notify(store, 'That spot is under water: the excavator only works on dry land (ore under water: the dredge boat, aimed at an underwater target)', 'warn');
     if (S.excavations.some((e) => e.done && e.machine && Math.hypot(e.x - x, e.z - z) < 4)) return notify(store, `${name} has already opened this spot`, 'warn');
     if (water) {
-      const wb = bodyIn(x, z, 'water'), ws = { id: S.nextId++, x, z, y: gy, layer: 'water', hits: 0, need: 1, depth: wb ? wb.depth : 4, body: wb, done: false, result: null, ok: false, machine: true };
+      const wb = (tw?.depositId != null && geo.protected.get(tw.depositId)?.layer === 'water' ? geo.protected.get(tw.depositId) : null) ?? bodyIn(x, z, 'water'), ws = { id: S.nextId++, x, z, y: gy, layer: 'water', hits: 0, need: 1, depth: wb ? wb.depth : 4, body: wb, done: false, result: null, ok: false, machine: true };
       const eta = S.boatExc.call(ws);
       if (eta == null) return notify(store, 'The dredge boat cannot reach that spot over water', 'warn');
       S.excavations.push(ws); notify(store, `Dredge boat leaving the quay: about ${Math.round(eta)} s to open the bed`, 'ok'); publish(true); return ws;
@@ -468,11 +471,11 @@ export function createSurvey({ scene, world, store, player }) {
   function finish(site) {
     site.done = true;
     const b = site.body;
-    const inLayer = S.waypoints.filter((w) => (w.layer ?? 'surface') === site.layer && w.status === 'active');
+    const inLayer = S.waypoints.filter((w) => wayLayer(w) === site.layer && w.status === 'active');
     const d2 = (w) => Math.hypot(w.x - site.x, w.z - site.z);
     // a find resolves the markers of THAT deposit (or sitting on this spot); an empty pit only empties markers right here
     const near = b && b.kind === 'deposit' ? inLayer.filter((w) => w.depositId === b.id || (d2(w) < 22 && (w.depositId == null || w.depositId === b.id))) : inLayer.filter((w) => d2(w) < 8);
-    const resolveAnomalies = () => { for (const a of S.anomalies) if (a.layer === site.layer && a.status === 'active' && Math.hypot(a.x - site.x, a.z - site.z) < 22) { a.status = 'resolved'; if (!S.inactive.some((q) => q.layer === a.layer && Math.hypot(q.x - a.x, q.z - a.z) < 1)) S.inactive.push({ x: a.x, z: a.z, layer: a.layer }); } };
+    const resolveAnomalies = () => { for (const a of S.anomalies) if (wayLayer(a) === site.layer && a.status === 'active' && Math.hypot(a.x - site.x, a.z - site.z) < 22) { a.status = 'resolved'; if (!S.inactive.some((q) => q.layer === a.layer && Math.hypot(q.x - a.x, q.z - a.z) < 1)) S.inactive.push({ x: a.x, z: a.z, layer: a.layer }); } };
     const setStatus = (w, status) => {
       w.status = status;
       const a = S.anomalies.find((q) => q.id === w.anomalyId);
@@ -520,7 +523,7 @@ export function createSurvey({ scene, world, store, player }) {
     S.time += dt;
     S.drone.update(dt, S.droneCtl, { x: player.pos.x, z: player.pos.z }); S.droneCtl = null;
     for (const [m, name] of [[S.exc, 'The excavator'], [S.boatExc, 'The dredge boat']]) {
-      const ev = m.update(dt), es = m.site;
+      const es = m.site, ev = m.update(dt);   // (the site is read first: the machine clears it when it reports 'gone')
       if (ev && es?.job) es.job(ev);                                    // a work-order site (ATS Mining): its own handler takes the result
       else if (ev === 'dug') { es.done = false; finish(es); es.healT = HEAL_SECONDS; notify(store, es.layer === 'water' ? 'Dredge boat finished: the bed is open - dive down and collect' : 'Excavator finished: the ground is open - walk up and collect', 'ok'); }
       else if (ev === 'gone') notify(store, `${name} has left the site`, 'info');
@@ -565,7 +568,7 @@ export function createSurvey({ scene, world, store, player }) {
     }
     const tw = S.waypoints.find((w) => w.id === S.target);
     const al = S.alert && S.anomalies.find((a) => a.id === S.alert.id);
-    const wp = (w) => ({ id: w.id, layer: w.layer ?? 'surface', machine: (w.layer ?? 'surface') === 'surface' && w.depth != null && w.depth > HAND_DEPTH, x: w.x, z: w.z, sensor: w.sensor, title: w.title, text: w.text, intensity: w.intensity, depth: w.depth, confidence: w.confidence, sensors: w.sensors, targets: w.targets, confirmed: w.confirmed, status: w.status, state: stateOf(w), dist: Math.hypot(w.x - p.x, w.z - p.z), bearing: brg(w.x - p.x, w.z - p.z) });
+    const wp = (w) => ({ id: w.id, layer: w.layer ?? 'surface', water: wayLayer(w) === 'water', machine: (w.layer ?? 'surface') === 'surface' && w.depth != null && w.depth > HAND_DEPTH, x: w.x, z: w.z, sensor: w.sensor, title: w.title, text: w.text, intensity: w.intensity, depth: w.depth, confidence: w.confidence, sensors: w.sensors, targets: w.targets, confirmed: w.confirmed, status: w.status, state: stateOf(w), dist: Math.hypot(w.x - p.x, w.z - p.z), bearing: brg(w.x - p.x, w.z - p.z) });
     store.set({
       survey: {
         sensor: S.sensor, lastSensor: S.lastSensor, mode: S.mode, boat: !!(S.surveyBoat && player.car === S.surveyBoat), tool: S.tool, layer: S.layer, collecting: S.collecting, status: S.status, quality: S.quality, signal: S.signal, z: S.zNow, value,

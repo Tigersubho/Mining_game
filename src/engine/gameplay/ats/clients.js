@@ -47,12 +47,12 @@ const rnd = (seed) => { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s
 export const rewardFor = (items) => Math.round((items.reduce((t, d) => t + valueOf(d.type, d.quantity ?? 0), 0) * PREMIUM) / 10) * 10;
 
 /**
- * A fresh work order from the real ground: `deposits` are the world's real (surface) deposits { type, x, z, quantity }. The mineral is the one of a
+ * A fresh work order from the real ground: `deposits` are the world's real deposits (land and boat-reachable underwater ones) { type, x, z, quantity }. The mineral is the one of a
  * real deposit, the rectangle (1 to 4.8% of the island, never over CLIENT_MAX_PCT) is drawn around it at a random offset, and the price is
  * PREMIUM x the value of every such deposit inside the rectangle.
  */
 export function makeOffer(S, deposits, seed = 1, key = null) {
-  const C = ensure(S), r = rnd(seed * 7919 + C.seq * 104729 + 17), pool = deposits.filter((d) => (d.layer ?? 'surface') === 'surface' && MINERAL_PRICES[d.type] && (d.remaining ?? 1) > 0);
+  const C = ensure(S), r = rnd(seed * 7919 + C.seq * 104729 + 17), pool = deposits.filter((d) => MINERAL_PRICES[d.type] && (d.remaining ?? 1) > 0);
   if (!pool.length) return null;
   const biz = (key && companyOf(key)) ?? COMPANIES[Math.floor(r() * COMPANIES.length)];
   for (let tries = 0; tries < 40; tries++) {

@@ -565,7 +565,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   A.openClient = () => { if (A.panel) return; A.clientKey = null; A.panel = 'client'; publish(true); };
 
   // ---------------------------------------------------------------- the businessmen's work orders: you go to their offices (gameplay/companies.js calls these)
-  const realDeposits = () => geo.deposits.filter((d) => (d.layer ?? 'surface') === 'surface').map((d) => ({ type: d.type, x: d.x, z: d.z, quantity: d.quantity, remaining: d.remaining, layer: d.layer }));
+  const realDeposits = () => geo.deposits.filter((d) => (d.layer ?? 'surface') === 'surface' || (d.layer === 'water' && d.waterDepth >= 1)).map((d) => ({ type: d.type, x: d.x, z: d.z, quantity: d.quantity, remaining: d.remaining, layer: d.layer }));
   const jobView = (j) => ({ id: j.id, key: j.client, name: j.name, company: j.company, city: j.city, mineral: j.mineral, area: j.area, reward: j.reward, status: j.status, next: CL.nextStep(j) });
   A.clientJobs = () => CL.activeJobs(S);
   A.clientWaiting = () => CL.waiting(S);
