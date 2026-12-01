@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ROUTES, BRIDGES, NETWORK, roadGraph, nearRoad } from '../../src/engine/world/layout.js';
+import { ROUTES, BRIDGES, NETWORK, roadGraph, nearRoad, bridgeDeckY } from '../../src/engine/world/layout.js';
 import { heightAt, waterLevelAt, regionWeights } from '../../src/engine/world/terrain.js';
 import { wetAt } from '../../src/engine/agents/safety.js';
 import { planRoad, cityWedge } from '../../src/engine/world/roadplan.js';
@@ -39,6 +39,7 @@ describe('the road network', () => {
   });
   it('the new roads are gentle: no steeper than 1 in 2 over any 6 m', () => {
     for (const r of NETWORK.routes) for (let i = 0; i + 12 < r.samples.length; i += 12) {
+      if (bridgeDeckY(r.samples[i], r.samples[i + 1]) !== null || bridgeDeckY(r.samples[i + 12], r.samples[i + 13]) !== null) continue;   // (a deck carries the road over a river bed)
       const dh = Math.abs(heightAt(r.samples[i], r.samples[i + 1]) - heightAt(r.samples[i + 12], r.samples[i + 13])), d = Math.hypot(r.samples[i] - r.samples[i + 12], r.samples[i + 1] - r.samples[i + 13]);
       expect(dh / Math.max(d, 1), r.id).toBeLessThan(0.55);
     }

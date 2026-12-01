@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getGeology, HAND_DEPTH } from './geology.js';
 import { Excavator, HEAL_SECONDS } from './excavator.js';
+import { BoatExcavator } from './boatExcavator.js';
 import { SENSORS, SENSOR_IDS, MODES, footprint, fmtValue, canMountOn } from './sensors.js';
 import { Channel, TILE_M } from './grid.js';
 import { detect, interpret, intensityOf, describe } from './analysis.js';
@@ -38,6 +39,7 @@ export function createSurvey({ scene, world, store, player }) {
   };
   S.rover = new Rover(scene, col, geo);
   S.exc = new Excavator(scene, world.particles);
+  S.boatExc = new BoatExcavator(scene, world.particles);   // the dredge boat: ore under water
   S.layer = 'surface';
   S.handDepth = HAND_DEPTH; // how deep a pickaxe reaches (deeper ore needs the excavator)
   S.drone = new Drone(scene, col);
@@ -407,7 +409,7 @@ export function createSurvey({ scene, world, store, player }) {
     return g;
   };
   const bodyIn = (x, z, layer) => geo.bodyAt(x, z, layer);
-  const NO_MACHINE = 'An excavator cannot get into a cave or under water: dig that rock with the pickaxe';
+  const NO_MACHINE = 'An excavator cannot get into a cave: dig that rock with the pickaxe';
 
   /**
    * A pickaxe blow that hit no rock lands here; returns true if it dug. A pickaxe only opens the top HAND_DEPTH (1.5 m): it finds what
@@ -440,13 +442,20 @@ export function createSurvey({ scene, world, store, player }) {
    * scoops the soil out (about 15-40 s, longer the deeper it goes) and leaves whatever is down there exposed for you to collect.
    */
   S.callExcavator = (w = null) => {
-    if (S.exc.busy) return notify(store, 'The excavator is already on a job', 'warn');
-    const tw = w ?? S.waypoints.find((q) => q.id === S.target);
-    if (tw ? (tw.layer ?? 'surface') !== 'surface' : layerNow() !== 'surface') return notify(store, NO_MACHINE, 'warn');
+    const tw = w ?? S.waypoints.find((q) => q.id === S.target), layer = tw ? (tw.layer ?? 'surface') : layerNow(), water = layer === 'water';
+    if (!water && layer !== 'surface') return notify(store, NO_MACHINE, 'warn');
+    const mach = water ? S.boatExc : S.exc, name = water ? 'The dredge boat' : 'The excavator';
+    if (mach.busy && !(water && mach.state === 'returning')) return notify(store, `${name} is already on a job`, 'warn');
     const x = tw ? tw.x : player.pos.x + Math.sin(player.facing) * 6, z = tw ? tw.z : player.pos.z + Math.cos(player.facing) * 6;
     const gy = heightAt(x, z);
-    if (gy < waterLevelAt(x, z) + 0.4) return notify(store, 'That spot is under water: the excavator only works on dry land', 'warn');
-    if (S.excavations.some((e) => e.done && e.machine && Math.hypot(e.x - x, e.z - z) < 4)) return notify(store, 'The excavator has already opened this spot', 'warn');
+    if (!water && gy < waterLevelAt(x, z) + 0.4) return notify(store, 'That spot is under water: the excavator only works on dry land (ore under water: the dredge boat, aimed at an underwater target)', 'warn');
+    if (S.excavations.some((e) => e.done && e.machine && Math.hypot(e.x - x, e.z - z) < 4)) return notify(store, `${name} has already opened this spot`, 'warn');
+    if (water) {
+      const wb = bodyIn(x, z, 'water'), ws = { id: S.nextId++, x, z, y: gy, layer: 'water', hits: 0, need: 1, depth: wb ? wb.depth : 4, body: wb, done: false, result: null, ok: false, machine: true };
+      const eta = S.boatExc.call(ws);
+      if (eta == null) return notify(store, 'The dredge boat cannot reach that spot over water', 'warn');
+      S.excavations.push(ws); notify(store, `Dredge boat leaving the quay: about ${Math.round(eta)} s to open the bed`, 'ok'); publish(true); return ws;
+    }
     const body = bodyIn(x, z, 'surface');
     const site = { id: S.nextId++, x, z, y: gy, layer: 'surface', hits: 0, need: 1, depth: body ? body.depth : 4, body, done: false, result: null, ok: false, machine: true };
     site.mesh = holeFor(x, gy, z, 0.5); S.excavations.push(site);
@@ -510,15 +519,18 @@ export function createSurvey({ scene, world, store, player }) {
   S.update = (dt) => {
     S.time += dt;
     S.drone.update(dt, S.droneCtl, { x: player.pos.x, z: player.pos.z }); S.droneCtl = null;
-    const ev = S.exc.update(dt), es = S.exc.site;
-    if (ev === 'dug') { es.done = false; finish(es); es.healT = HEAL_SECONDS; notify(store, 'Excavator finished: the ground is open - walk up and collect', 'ok'); }
+    for (const [m, name] of [[S.exc, 'The excavator'], [S.boatExc, 'The dredge boat']]) {
+      const ev = m.update(dt), es = m.site;
+      if (ev && es?.job) es.job(ev);                                    // a work-order site (ATS Mining): its own handler takes the result
+      else if (ev === 'dug') { es.done = false; finish(es); es.healT = HEAL_SECONDS; notify(store, es.layer === 'water' ? 'Dredge boat finished: the bed is open - dive down and collect' : 'Excavator finished: the ground is open - walk up and collect', 'ok'); }
+      else if (ev === 'gone') notify(store, `${name} has left the site`, 'info');
+      if (m.state === 'digging' && es?.mesh) es.mesh.scale.setScalar(0.5 + 2.0 * m.progress);
+    }
     for (let i = S.excavations.length - 1; i >= 0; i--) {      // a hole the machine dug heals over: 20 s after it was opened it is back to ground
       const e = S.excavations[i]; if (e.healT == null || !e.machine) continue;
       e.healT -= dt; if (e.healT > 3 || !e.mesh) { if (!e.mesh && e.healT <= 0) S.excavations.splice(i, 1); continue; }
       if (e.healT <= 0) { scene.remove(e.mesh); S.excavations.splice(i, 1); } else { e.base ??= e.mesh.scale.x; e.mesh.scale.setScalar(Math.max(0.01, e.base * (e.healT / 3))); }
     }
-    if (ev === 'gone') notify(store, 'The excavator has left the site', 'info');
-    if (S.exc.state === 'digging' && es?.mesh) es.mesh.scale.setScalar(0.5 + 2.0 * S.exc.progress);
     S.rover.mode = player.car === S.rover ? 'driven' : 'parked';
     S.rover.update(dt);
     S.layer = S.mode === 'hand' && !player.car && !player.drone ? layerNow() : 'surface';
@@ -567,7 +579,7 @@ export function createSurvey({ scene, world, store, player }) {
         findings: S.fused.slice(0, 40).map((f) => ({ id: f.id, layer: f.layer, x: f.x, z: f.z, sensors: f.sensors, level: f.level, named: f.named, title: f.title, text: f.text, confidence: f.confidence, intensity: f.intensity, depth: f.depth, candidates: f.candidates.map((c) => ({ name: c.name, barren: c.barren })), more: f.more, barren: f.barren, dist: Math.hypot(f.x - p.x, f.z - p.z), prj: S.projects.find((q) => q.items.some((i) => i.fid === f.id))?.id ?? null })),
         projects: S.projects.map((q) => ({ id: q.id, name: q.name, sent: q.sentAt != null, reportId: q.reportId ?? null, items: q.items.map((i) => ({ id: i.id, fid: i.fid, label: i.label, note: i.note, x: i.x, z: i.z, layer: i.layer, map: i.map, sensors: i.sensors, level: i.level, candidates: i.candidates, confidence: i.confidence, ore: !!i.dep, dist: Math.hypot(i.x - p.x, i.z - p.z) })) })),
         finds: S.finds.length, digs: S.excavations.length,
-        excavator: S.exc.busy ? { state: S.exc.state, progress: S.exc.progress, eta: Math.max(0, S.exc.eta - S.exc.t - (S.exc.state === 'mobilising' ? 0 : 6)) } : null,
+        excavator: S.exc.busy ? { state: S.exc.state, progress: S.exc.progress, eta: Math.max(0, S.exc.eta - S.exc.t - (S.exc.state === 'mobilising' ? 0 : 6)) } : S.boatExc.busy ? { state: S.boatExc.state, progress: S.boatExc.progress, eta: Math.max(0, S.boatExc.state === 'digging' ? S.boatExc.dur - S.boatExc.t : S.boatExc.state === 'going' ? S.boatExc.eta : 0), boat: true } : null,
       },
     });
     if (force) S.version++;

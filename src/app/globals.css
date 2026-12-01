@@ -485,3 +485,9 @@ body:has(.findings-panel) .help { display: none; }
 .smap-view.out canvas { max-height: 42vh; }
 .smap-view.out canvas:only-of-type { max-height: calc(96vh - 150px); }
 .out-info .none { margin-top: 6px; }
+
+/* ---- live GPR radargram (Survey.jsx GprLive) ---- */
+.gpr-live { width: clamp(220px, 24vw, 320px); }
+.gpr-live canvas { display: block; width: 100%; aspect-ratio: 300 / 190; }
+.gpr-live canvas[hidden] { display: none; }
+.gpr-live .gpr-min { float: right; width: 20px; min-height: 16px; padding: 0; background: #0f1418; border: 1px solid var(--line-hi); border-radius: 2px; font: 600 11px/1 var(--sans); cursor: pointer; }

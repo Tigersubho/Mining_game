@@ -14,6 +14,7 @@ import { XS2, ZS2, RING2 } from './city2Grid.js';
 const NAMES = { city: 'CITY 1 STATION OVERBRIDGE', guwahati: 'GUWAHATI STATION OVERBRIDGE' };
 export const STATION_BRIDGES = [];
 export const FOOT_W = 4.4;   // the overbridge deck (was 3.2 m): 3.6 m clear between the parapets
+export const FOOT_W2 = 7.2;  // the Guwahati (City 2) overbridge: wider for the bigger terminus crowds, 6.4 m clear between the parapets
 for (const st of RAIL.stations) {
   const name = NAMES[st.id]; if (!name || BRIDGES.some((b) => b.station === st.id)) continue;
   const a = 8, cx = st.x + st.ux * a, cz = st.z + st.uz * a;                                  // beside the roof posts and benches, clear of the station building
@@ -25,7 +26,7 @@ for (const st of RAIL.stations) {
     return { R: 110, grade: GRADE.footMax };
   };
   const ra = rampFor(-1), rb = rampFor(1), len = span + ra.R + rb.R, shift = (ra.R - rb.R) / 2;   // (the span's centre is at the track: the bridge's own centre is shifted by (ra - rb) / 2 towards the A end's opposite)
-  const b = { kind: 'road', ped: true, station: st.id, label: name, x: cx - st.nx * shift, z: cz - st.nz * shift, dirx: st.nx, dirz: st.nz, length: len, width: FOOT_W, h, ramp: Math.max(ra.R, rb.R), rampA: ra.R, rampB: rb.R };
+  const b = { kind: 'road', ped: true, station: st.id, label: name, x: cx - st.nx * shift, z: cz - st.nz * shift, dirx: st.nx, dirz: st.nz, length: len, width: st.id === 'guwahati' ? FOOT_W2 : FOOT_W, h, ramp: Math.max(ra.R, rb.R), rampA: ra.R, rampB: rb.R };
   BRIDGES.push(b); STATION_BRIDGES.push(b);
 }
 /** a bridge never ends in the open: each end gets a paved approach road to the nearest road (a bridge head is where roads meet it) */

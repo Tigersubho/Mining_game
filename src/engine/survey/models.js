@@ -250,3 +250,22 @@ export function createExcavator() {
   g.scale.setScalar(0.95);
   return g;
 }
+
+/**
+ * The dredge boat: a twin-pontoon barge (origin on the water line, bow +Z) carrying a backhoe on its deck, same pivots as createExcavator()
+ * (userData.house / boom / stick / bucket / load). The backhoe sits low so its bucket bites down to the water; the bite point is 5.2 m ahead of the origin.
+ */
+export function createBoatExcavator() {
+  const g = new THREE.Group(), ORG = 0xff7a1a, HUL = 0x4d5a63;
+  for (const s of [-1, 1]) {
+    add(g, box(1.3, 0.9, 9.8), M(HUL), s * 1.9, -0.05, -0.2);
+    add(g, box(1.3, 0.5, 1.2), M(HUL), s * 1.9, -0.2, 5.2, 0.35);                                  // the raked bows
+    add(g, box(0.08, 0.5, 9.4), M(ORG), s * 2.58, 0.15, -0.2);                                       // orange stripe
+  }
+  add(g, box(5.2, 0.2, 9.4), M(0x6a5a44), 0, 0.35, -0.2);                                           // plank deck
+  for (const z of [-4.4, 3.9]) for (const x of [-2.3, 2.3]) add(g, cyl(0.12, 0.12, 0.5, 6), M(DARK), x, 0.7, z); // bollards
+  add(g, box(0.5, 0.2, 0.5), M(0xffd27a, { emissive: 0xffd27a }), 0, 0.5, -4.3);                   // stern lamp
+  const ex = createExcavator(); ex.position.set(0, 0.3, -1.8); g.add(ex);
+  g.userData = { ...ex.userData, ex };
+  return g;
+}

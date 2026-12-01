@@ -35,6 +35,8 @@ export function newState() {
 // ------------------------------------------------------------------ the deposits behind a report
 /** the identity of a body of ore in the world: type and place (ids are per session, places are not) */
 export const bodyKey = (s) => `${s.layer ?? 'surface'}:${s.type}@${(+s.x).toFixed(2)},${(+s.z).toFixed(2)}`;
+/** ore under water (the dredge boat's job) rather than under the ground (the excavator operator's): agent-defined `layer: 'water'` / `underwater` on the body or its snapshot */
+export const isWater = (d) => (d.layer ?? d.snap?.layer) === 'water' || !!(d.underwater ?? d.snap?.underwater);
 export const areaText = (a) => `E ${a.x0.toFixed(0)}…${a.x1.toFixed(0)} · N ${(-a.z1).toFixed(0)}…${(-a.z0).toFixed(0)} m`;
 
 /**
@@ -49,7 +51,7 @@ export function reportFromContract(c, clock = 0) {
     const s = f.featureSnap; if (!s || s.kind !== 'deposit') continue;
     const k = bodyKey(s), have = byKey.get(k);
     if (have) { have.findingIds.push(f.id); continue; }
-    const d = { id: '', findingId: f.id, findingIds: [f.id], bodyKey: k, type: s.type, name: mineralName(s.type), x: s.x, z: s.z, depth: s.depth, grade: s.grade, quantity: s.quantity, class: grade[f.id]?.class ?? null, snap: { ...s } };
+    const d = { id: '', findingId: f.id, findingIds: [f.id], bodyKey: k, type: s.type, name: mineralName(s.type), layer: s.layer ?? 'surface', x: s.x, z: s.z, depth: s.depth, grade: s.grade, quantity: s.quantity, class: grade[f.id]?.class ?? null, snap: { ...s } };
     byKey.set(k, d); deposits.push(d);
   }
   deposits.forEach((d, i) => { d.id = `${c.id}-D${pad(i + 1, 2)}`; });
@@ -68,9 +70,9 @@ export function reportFromContract(c, clock = 0) {
 export function reportFromProject(prj, seq, clock = 0) {
   const byKey = new Map(), deposits = [], id = `${prj.id}-R${pad(seq, 2)}`;
   for (const it of prj.items) {
-    const s = it.dep; if (!s || s.kind !== 'deposit' || (it.layer ?? 'surface') !== 'surface') continue;
+    const s = it.dep; if (!s || s.kind !== 'deposit' || !['surface', 'water'].includes(it.layer ?? 'surface')) continue;
     const k = bodyKey(s); if (byKey.has(k)) continue;
-    const d = { id: '', findingId: it.fid, findingIds: [it.fid], bodyKey: k, type: s.type, name: mineralName(s.type), x: s.x, z: s.z, depth: s.depth, grade: s.grade, quantity: s.quantity, class: null, snap: { ...s } };
+    const d = { id: '', findingId: it.fid, findingIds: [it.fid], bodyKey: k, type: s.type, name: mineralName(s.type), layer: s.layer ?? it.layer ?? 'surface', x: s.x, z: s.z, depth: s.depth, grade: s.grade, quantity: s.quantity, class: null, snap: { ...s } };
     byKey.set(k, d); deposits.push(d);
   }
   if (!deposits.length) return null;
@@ -166,7 +168,7 @@ export function issueWorkOrder(S, rem, clock = 0) {
   S.seq.wo++;
   const wo = {
     id: `WO-${YEAR}-${pad(S.seq.wo)}`, seq: S.seq.wo, reportId: r.id, contractId: r.contractId, location: r.location, boundary: { ...r.area, polygon: r.polygon }, sensor: r.sensor, mount: r.mount,
-    deposits: live.map((d) => ({ id: d.id, findingId: d.findingId, bodyKey: d.bodyKey, type: d.type, name: d.name, class: d.class, x: d.x, z: d.z, depth: d.depth, grade: d.grade, qty: Math.min(d.quantity ?? d.snap.remaining, rem ? rem(d) : d.snap.remaining), extracted: false, units: 0 })),
+    deposits: live.map((d) => ({ id: d.id, findingId: d.findingId, bodyKey: d.bodyKey, type: d.type, name: d.name, class: d.class, layer: d.layer ?? 'surface', x: d.x, z: d.z, depth: d.depth, grade: d.grade, qty: Math.min(d.quantity ?? d.snap.remaining, rem ? rem(d) : d.snap.remaining), extracted: false, units: 0 })),
     depositCount: live.length, estimateSec: p.estimateSec, issuedAt: clock, status: ORDER.ISSUED, startedAt: null, completedAt: null, result: null, invoiceIds: [],
   };
   S.workOrders.push(wo); r.status = REPORT.ORDER; r.workOrderId = wo.id; S.referredId = null; S.prep = null;

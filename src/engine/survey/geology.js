@@ -4,6 +4,7 @@ import { SITES_LIST } from '../world/caveSites.js';
 import { NETWORK } from '../world/layout.js';
 import { PIT, LAKE, WATER_Y, polar } from '../config.js';
 import { lidarAt } from './lidar.js';
+import { SENSORS } from './sensors.js';
 
 /**
  * The hidden subsurface. A deterministic set of buried bodies (real DEPOSITS and barren DECOYS) sits in a layered
@@ -67,8 +68,14 @@ export const HAND_DEPTH = 1.5;
 /**
  * Where a body lives. Surface bodies are what the drone, the rover and a person on the ground measure; cave bodies sit in the
  * rock of one cave (a sensor carried inside it reads those, never the hill above); water bodies are in the lake, river and pit beds.
+ *
+ * WATER bodies (`layer: 'water'`, `underwater: true`) carry two depths: `waterDepth` = metres of water above the bed at (x, z) (water surface
+ * minus bed), and `depth` = burial: metres of the bed sediment above the body's top (like every other layer, `depth` is measured below the
+ * local ground, here the bed). Total below the water surface = `waterDepth + depth`. The echosounders (SBES / MBES) see them as a bed mound
+ * and a hard backscatter return, see measure().
  */
 export const LAYERS = ['surface', 'cave0', 'cave1', 'water'];
+const BED_MINERALS = ['gold', 'copper', 'tin', 'iron', 'magnetite', 'silver'];
 const HASH_CELL = 96, INFL = 170, NONE = [];
 const hkey = (i, j) => (i + 512) * 1024 + (j + 512);
 
@@ -112,7 +119,7 @@ class Geology {
    */
   exportFeature(f) {
     if (!f) return null;
-    return { id: f.id, kind: f.kind, type: f.type, layer: f.layer, x: f.x, z: f.z, depth: f.depth, thick: f.thick, R: f.R, grade: f.grade, strike: f.strike, elong: f.elong, label: f.label, quantity: f.quantity, remaining: f.remaining };
+    return { id: f.id, kind: f.kind, type: f.type, layer: f.layer, x: f.x, z: f.z, depth: f.depth, thick: f.thick, R: f.R, grade: f.grade, strike: f.strike, elong: f.elong, label: f.label, quantity: f.quantity, remaining: f.remaining, underwater: f.underwater, waterDepth: f.waterDepth };
   }
   /** restore saved bodies into the registry; returns { oldId: newId } (ids are per session). Unprotected bodies on the same spot make way for them. */
   importProtected(list) {
@@ -123,7 +130,7 @@ class Geology {
       if (have) { map[r.id] = have.id; if (r.remaining != null) have.remaining = Math.min(have.remaining ?? r.remaining, r.remaining); continue; }
       this.features = this.features.filter((q) => q.protected || q.layer !== r.layer || Math.hypot(q.x - r.x, q.z - r.z) > Math.max(10, r.R * 0.8));
       this.hashes = Object.fromEntries(LAYERS.map((l) => [l, new Map()])); const keep = this.features; this.features = []; for (const q of keep) this.index(q);
-      const f = { ...r, id: this.nextId++, props: tbl.props, protected: true }; f.cs = Math.cos(f.strike); f.sn = Math.sin(f.strike);
+      const f = { ...r, id: this.nextId++, props: tbl.props, protected: true }; f.cs = Math.cos(f.strike); f.sn = Math.sin(f.strike); if (f.layer === 'water' && f.waterDepth == null) this.wetFields(f);
       this.protected.set(f.id, f); this.index(f); map[r.id] = f.id;
     }
     this.deposits = this.features.filter((f) => f.kind === 'deposit');
@@ -132,7 +139,9 @@ class Geology {
 
   /** Protect the deposit represented by a saved anomaly, if there is one. */
   protectNear(x, z, layer, radius = 28) {
-    const f = this.features.filter((q) => q.layer === layer)
+    // a surface-layer survey (boat / submersible UAV echosounder) over open water finds the bodies in the bed
+    const layers = layer === 'surface' && waterLevelAt(x, z) - heightAt(x, z) > 0.3 ? [layer, 'water'] : [layer];
+    const f = this.features.filter((q) => layers.includes(q.layer))
       .map((q) => ({ q, d: Math.hypot(q.x - x, q.z - z) }))
       .filter(({ q, d }) => d <= Math.max(radius, q.R * 1.5))
       .sort((a, b) => a.d - b.d)[0]?.q;
@@ -171,9 +180,13 @@ class Geology {
       label: kind === 'deposit' ? tbl.host : tbl.label,
     };
     f.cs = Math.cos(f.strike); f.sn = Math.sin(f.strike);
+    if (inWater) this.wetFields(f);
     if (kind === 'deposit') { f.quantity = Math.round(clamp(f.R * f.thick * f.grade * 0.6, 6, 48)); f.remaining = f.quantity; }
     return this.index(f);
   }
+
+  /** the flag and the water column of a body in a lake / river / pit bed */
+  wetFields(f) { f.underwater = true; f.waterDepth = +Math.max(0, waterLevelAt(f.x, f.z) - heightAt(f.x, f.z)).toFixed(2); return f; }
 
   scatter(n, rMin, rMax, sep, kindFn) {
     let tries = 0, made = 0;
@@ -219,6 +232,7 @@ class Geology {
     this.scatter(26, 380, 720, 40, () => ['decoy', DECOY_POOL[Math.floor(this.rng() * DECOY_POOL.length)]]);
     this.placeInRock();
     this.generateMap2();
+    this.placeDeepBeds();
     this.deposits = this.features.filter((f) => f.kind === 'deposit');
   }
 
@@ -248,19 +262,42 @@ class Geology {
         n++;
       }
     });
-    const bed = (n, pick, type) => {
-      for (let k = 0, made = 0; made < n && k < n * 1500; k++) {
-        const [x, z] = pick(); const h = heightAt(x, z);
+    for (const a of this.bedAreas()) {
+      for (let k = 0, made = 0; made < a.n && k < a.n * 1500; k++) {
+        const [x, z] = a.pick(); const h = heightAt(x, z);
         // Hand excavation is the only underwater option: keep the top of the
         // body inside one metre of the *local* water surface, not global sea level.
         const water = waterLevelAt(x, z);
-        if (h > water - 0.15 || water - h > 0.68 || !apart('water', x, z, 11)) continue;
-        this.add('deposit', ['gold', 'copper', 'tin', 'iron', 'magnetite', 'silver'][Math.floor(this.rng() * 6)], x, z, 'water'); made++;
+        if (h > water - 0.15 || water - h > 0.68 || !this.apartIn('water', x, z, 11)) continue;
+        this.add('deposit', BED_MINERALS[Math.floor(this.rng() * 6)], x, z, 'water'); made++;
       }
-    };
-    bed(26, () => { const a = this.rng() * 6.283, r = LAKE.R * 0.85 * Math.sqrt(this.rng()); return [LAKE.x + Math.cos(a) * r, LAKE.z + Math.sin(a) * r]; }, 'lake');
-    bed(14, () => branchPoint(Math.floor(this.rng() * 3), 70 + this.rng() * 330, (this.rng() * 2 - 1) * 6), 'river');
-    bed(9, () => { const a = this.rng() * 6.283, r = PIT.R * 0.42 * Math.sqrt(this.rng()); return [PIT.x + Math.cos(a) * r, PIT.z + Math.sin(a) * r]; }, 'pit');
+    }
+  }
+
+  apartIn(layer, x, z, d) { return this.features.every((f) => f.layer !== layer || Math.hypot(f.x - x, f.z - z) > d); }
+  /** where underwater bodies are rolled: the lake, the river branches and the flooded pit (`n` shallow ones a diver can dig, `deep` real-depth ones for the echosounders) */
+  bedAreas() {
+    const r = () => this.rng();
+    return [
+      { n: 26, deep: 18, pick: () => { const a = r() * 6.283, d = LAKE.R * 0.85 * Math.sqrt(r()); return [LAKE.x + Math.cos(a) * d, LAKE.z + Math.sin(a) * d]; } },
+      { n: 14, deep: 10, pick: () => branchPoint(Math.floor(r() * 3), 70 + r() * 330, (r() * 2 - 1) * 6) },
+      { n: 9, deep: 8, pick: () => { const a = r() * 6.283, d = PIT.R * 0.42 * Math.sqrt(r()); return [PIT.x + Math.cos(a) * d, PIT.z + Math.sin(a) * d]; } },
+    ];
+  }
+  /**
+   * Bodies on / in the bed under any real depth of water (1 m to the deepest hole), with 0.2 - 2.5 m of sediment over them.
+   * Rolled AFTER everything else, so the land layout of an epoch is the same as before they existed. Never deeper than the echosounders reach.
+   */
+  placeDeepBeds() {
+    const reach = Math.min(SENSORS.sbes.depth, SENSORS.mbes.depth);
+    for (const a of this.bedAreas()) {
+      for (let k = 0, made = 0; made < a.deep && k < a.deep * 1500; k++) {
+        const [x, z] = a.pick(), wd = waterLevelAt(x, z) - heightAt(x, z);
+        if (wd < 1 || wd + 2.5 > reach || !this.apartIn('water', x, z, 11)) continue;
+        const f = this.add('deposit', BED_MINERALS[Math.floor(this.rng() * 6)], x, z, 'water'); if (!f) continue;
+        f.depth = +(0.2 + 2.3 * this.rng()).toFixed(2); made++;
+      }
+    }
   }
 
   near(x, z) { return this.hashes[this.layer].get(hkey(Math.floor(x / HASH_CELL), Math.floor(z / HASH_CELL))) ?? NONE; }
@@ -351,8 +388,15 @@ class Geology {
       }
       case 'lidar': return lidarAt(x, z, out);
       case 'sbes': case 'mbes': {   // depth = water surface - bed; backscatter: hard bed (rock) loud, mud quiet
-        const d = Math.max(0, waterLevelAt(x, z) - heightAt(x, z));
-        if (out) { out.depth = d; out.bs = -32 + 14 * lith - 2.5 * Math.min(8, d) / 8 + 3 * (fbm(x / 9, z / 9, 2, 311) - 0.5); }
+        const d0 = Math.max(0, waterLevelAt(x, z) - heightAt(x, z));
+        let up = 0, hard = 0;   // underwater bodies (any layer setting: the boat / UAV survey runs in 'surface'): a mound on the bed and a hard return, both fading with the sediment over them
+        if (d0 > 0.3) for (const f of this.hashes.water.get(hkey(Math.floor(x / HASH_CELL), Math.floor(z / HASH_CELL))) ?? NONE) {
+          const w = f.R * 0.8 + 4; if (far(f, x, z, w, 4)) continue;   // (the hard return spreads wider than the body: rubble and scour around it)
+          const k = k2(this.reff(f, x, z), w) * f.grade;
+          up += k * clamp(0.55 * f.thick - 0.15 * f.depth, 0.3, 1.4); hard += k * Math.exp(-f.depth / 3);
+        }
+        const d = Math.max(0, d0 - up);
+        if (out) { out.depth = d; out.bs = -32 + 14 * lith - 2.5 * Math.min(8, d0) / 8 + 3 * (fbm(x / 9, z / 9, 2, 311) - 0.5) + 30 * hard; }
         return d;
       }
       default: return 0;

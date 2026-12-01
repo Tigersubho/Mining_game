@@ -10,7 +10,7 @@ const MIN_CELLS = 6;      // at least 24 m2 above threshold
 const MIN_SUPPORT = 3;    // ... and backed by at least this many readings near its peak
 
 /** which polarities count as anomalous for each sensor / channel */
-const SIGNS = { mag: [1], gpr: [1], emi: [1], ip: [1], res: [-1, 1], seis: [-1, 1], gamma: [1], grav: [1, -1] };
+const SIGNS = { mag: [1], gpr: [1], emi: [1], ip: [1], res: [-1, 1], seis: [-1, 1], gamma: [1], grav: [1, -1], 'sbes.depth': [-1], 'mbes.depth': [-1], 'mbes.bs': [1] };   // echosounders: a mound on the bed (shallower) or a hard return (louder)
 
 /** headline + meaning of a single-instrument anomaly */
 const STRONG = 15; // residual z-score of a "strong" anomaly
@@ -29,6 +29,7 @@ export function describe(sensor, ch, sign, strength, elong) {
     case 'res': return sign < 0 ? { title: 'LOW RESISTIVITY ZONE', text: 'Conductive mineralisation, clay, a wet fracture or groundwater.' } : { title: 'RESISTIVE BODY', text: 'Silicified rock, quartz veins, pegmatite or an air-filled void.' };
     case 'grav': return sign > 0 ? { title: strong ? 'STRONG GRAVITY HIGH' : 'GRAVITY HIGH', text: 'Dense buried mass: heavy ore (iron, magnetite, nickel, tungsten, tin) or a dense intrusion.' } : { title: 'GRAVITY LOW', text: 'Light ground: a void or cave, clay, graphite or weathered rock.' };
     case 'seis': return sign < 0 ? { title: 'LOW-VELOCITY ZONE', text: 'Fractured or weathered rock, a fault or a cavity.' } : { title: 'HIGH-VELOCITY BODY', text: 'Dense competent rock: an intrusion or massive mineralisation.' };
+    case 'sbes': case 'mbes': return ch === 'bs' ? { title: 'HARD BACKSCATTER PATCH', text: 'A loud, hard return from the bed: rock, gravel or a heavy ore body under the water.' } : { title: 'MOUND ON THE BED', text: 'The echo comes back early: a shoal or a dense body (placer, ore) rising from the bed. Needs a dredger or a diver to prove.' };
     default: return { title: 'SUBSURFACE STRUCTURAL ANOMALY', text: 'Strong radar reflector: buried body, cavity, boulders or a layer boundary.' };
   }
 }
@@ -57,7 +58,7 @@ export function detect(chan, stats, margin = 16) {
     const r2 = residual(vals, keep, N, RR) ?? r1;
     const sd = Math.max(noise * 1.2, r2.sd);
     const zs = r2.res.map((r) => (r - r2.mid) / sd);
-    for (const sign of SIGNS[sensor]) {
+    for (const sign of SIGNS[`${sensor}.${chan.ch}`] ?? SIGNS[sensor]) {
       const seen = new Uint8Array(N * N);
       for (let s = 0; s < N * N; s++) {
         if (seen[s] || !(zs[s] * sign >= Z_PICK)) continue;

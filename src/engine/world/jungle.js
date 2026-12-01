@@ -94,7 +94,7 @@ export function buildJungle(ctx) {
     return Math.abs(s) < b.length / 2 + pad && Math.abs(t) < b.width / 2 + pad;
   });
   const jungleAt = (x, z) => {
-    if (regionWeights(x, z).jungle < 0.5 || riverS(x, z) < 3 || nearRoad(x, z) < 1.5 || nearKeepOut(x, z)) return null;
+    if (regionWeights(x, z).jungle < 0.5 || riverS(x, z) < 3 || nearRoad(x, z) < 4 || nearKeepOut(x, z)) return null;
     const y = heightAt(x, z);
     return y < 0.3 || y > 48 ? null : y;
   };
@@ -103,7 +103,7 @@ export function buildJungle(ctx) {
   const bushes = scatter(9000, (x, z) => (lightPatch(x, z) && rng() < 0.6 ? null : jungleAt(x, z))).map((b) => ({ ...b, sc: 0.5 + rng() * 1.1, ry: rng() * 6, c: GREENS[Math.floor(rng() * GREENS.length)] }));
   chunkedInstances(scene, ...flat(new THREE.IcosahedronGeometry(1, 0)), bushes, (b, put) => put(b.x, b.y + b.sc * 0.3, b.z, b.sc * 1.4, b.sc * 0.85, b.sc * 1.4, b.ry, new THREE.Color(b.c).multiplyScalar(0.9)));
 
-  const shore = (x, z) => Math.hypot(x, z) > 40 && riverS(x, z) > -1 && riverS(x, z) < 5 && regionWeights(x, z).city < 0.5 && nearRoad(x, z) > 2 && !nearBridge(x, z, 5) && !nearKeepOut(x, z) ? heightAt(x, z) : null;
+  const shore = (x, z) => Math.hypot(x, z) > 40 && riverS(x, z) > -1 && riverS(x, z) < 5 && regionWeights(x, z).city < 0.5 && nearRoad(x, z) > 4 && !nearBridge(x, z, 5) && !nearKeepOut(x, z) ? heightAt(x, z) : null;
   const rocks = [...scatter(900, jungleAt), ...scatter(500, shore)].map((r) => ({ ...r, sc: 0.5 + Math.pow(rng(), 2.2) * 3.2, rot: [rng() * 0.5, rng() * 6, rng() * 0.5], t: 0.8 + rng() * 0.45 }));
   chunkedInstances(scene, ...flat(new THREE.DodecahedronGeometry(1, 0)), rocks, (r, put) => put(r.x, r.y + r.sc * 0.25, r.z, r.sc * 1.2, r.sc * 0.8, r.sc, r.rot[1], new THREE.Color(0x7b756c).multiplyScalar(r.t), r.rot[0], r.rot[2]));
   for (const r of rocks) if (r.sc > 1.1) col.addCircle(r.x, r.z, r.sc * 0.9, -5, r.y + r.sc * 0.9);
@@ -111,7 +111,7 @@ export function buildJungle(ctx) {
   // reeds along every river / lake bank
   const reeds = scatter(3500, (x, z) => {
     const sv = riverS(x, z);
-    if (sv < -0.6 || sv > 3.2 || Math.hypot(x, z) < POOL_R + 3 || regionWeights(x, z).city > 0.6 || nearBridge(x, z, 4) || nearKeepOut(x, z)) return null;
+    if (sv < -0.6 || sv > 3.2 || Math.hypot(x, z) < POOL_R + 3 || regionWeights(x, z).city > 0.6 || nearBridge(x, z, 4) || nearRoad(x, z) < 1.5 || nearKeepOut(x, z)) return null;
     return heightAt(x, z);
   }).map((r) => ({ ...r, sc: 0.7 + rng() * 0.9, ry: rng() * 6, t: [(rng() - 0.5) * 0.3, (rng() - 0.5) * 0.3], l: 0.8 + rng() * 0.4 }));
   chunkedInstances(scene, ...flat(new THREE.ConeGeometry(0.12, 1.6, 4).translate(0, 0.8, 0)), reeds, (r, put) => put(r.x, r.y - 0.1, r.z, r.sc, r.sc, r.sc, r.ry, new THREE.Color(0x7da83a).multiplyScalar(r.l), r.t[0], r.t[1]), { shadow: false });

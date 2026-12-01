@@ -4,6 +4,7 @@ import { addAirbase } from './map2Airbase.js';
 import { mulberry32, fbm } from '../noise.js';
 import { addMap2Water } from './map2Water.js';
 import { makeMap2Foliage, buildSeaGeometry, createSeaMaterial } from './map2Look.js';
+import { planMap2Roads, resample as resampleRoad } from './map2Roads.js';
 import { addMap2Villages } from './map2Villages.js';
 import { addBeachSettlement } from './map2Beach.js';
 import { addOilRig } from './map2Rig.js';
@@ -17,13 +18,20 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 const AX = MAP2.cx + AIR.x, AZ = MAP2.cz + AIR.z, Y = MAP2.baseY;
 
 const segD = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(px - ax - dx * t, pz - az - dz * t); };
+/** the village and base-ring roads (world coords, a point every 6 m, with half-width): trees keep clear of them like they do of the highway */
+let ROAD_PTS = null;
+const onRoadPlan = (x, z) => {
+  ROAD_PTS ??= planMap2Roads().routes.filter((r) => r.mesh).flatMap((r) => resampleRoad(r.pts, 6).map((p) => [p[0], p[1], r.width / 2 + 3]));
+  return ROAD_PTS.some(([a, b, r]) => Math.abs(a - x) < r && Math.abs(b - z) < r && Math.hypot(a - x, b - z) < r);
+};
 /** is (x, z) clear for a tree? (not on the pad, the road, the beach, the high rock, a steep slope, the river and its banks, the canyon walls, a village or the roads between them) */
-function treeSpot(x, z) {
+export function treeSpot(x, z) {
   const lx = x - MAP2.cx, lz = z - MAP2.cz;
   if (Math.abs(lx - AIR.x) < AIR.hx + 60 && Math.abs(lz - AIR.z) < AIR.hz + 60) return null;
   if (Math.abs(lx) < 30 && z > ROAD2.z1 - 100 && z < ROAD2.z0 + 90) return null;     // (the road)
   for (const v of VILLAGES2) { if (Math.hypot(lx - v.x, lz - v.z) < v.r + 28 || segD(lx, lz, v.x, v.z, AIR_GATE.x, AIR_GATE.z) < 16) return null; }
   if (Math.hypot(lx - BEACH2.x, lz - BEACH2.z) < BEACH2.r + 20) return null;       // (the beach settlement)
+  if (onRoadPlan(x, z)) return null;
   const y = height2(x, z);
   if (y < SEA.y + 3 || y > 230) return null;
   if (Math.abs(height2(x + 3, z) - y) > 2.6 || Math.abs(height2(x, z + 3) - y) > 2.6) return null;

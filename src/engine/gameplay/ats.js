@@ -7,11 +7,13 @@ import { TAX, setTaxGate, stepTaxGate } from '../world/taxHall.js';
 import { bizOf } from '../world/bizHall.js';
 import { AV } from '../world/aorvisHall.js';
 import { COSTUMES, Puppet } from '../agents/puppet.js';
+import { swapToGlb } from '../agents/glbPuppet.js';
 import { isFemale } from '../agents/gender.js';
 import { notify } from '../../ui/store.js';
 import { getGeology } from '../survey/geology.js';
 import { armPose, armIK, HEAL_SECONDS } from '../survey/excavator.js';
 import { applyArm } from '../survey/jcbArm.js';
+import { BOAT_DOCK } from '../survey/boatExcavator.js';
 import { damp } from '../math.js';
 import { TERRAIN_SIZE } from '../config.js';
 const STAGE2 = { x: MAP2.cx + 30, z: MAP2.cz + 930 };   // where the excavator is unloaded in the Highlands: the airbase apron
@@ -60,7 +62,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   function healScars(dt) {
     for (const [id, s] of scars) { s.left -= dt; if (s.left > 3) continue; if (s.left <= 0) { s.g.removeFromParent(); s.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); scars.delete(id); } else s.g.scale.setScalar(Math.max(0.01, s.left / 3)); }
   }
-  const applyWorld = (dep, units, quiet = false) => { geo.excavate(geo.protectedBody({ type: dep.type, x: dep.x, z: dep.z, layer: 'surface' })); if (!quiet) addScar(dep.x, dep.z, dep.id); void units; };
+  const applyWorld = (dep, units, quiet = false) => { const layer = dep.layer ?? dep.snap?.layer ?? 'surface'; geo.excavate(geo.protectedBody({ type: dep.type, x: dep.x, z: dep.z, layer })); if (!quiet && layer !== 'water') addScar(dep.x, dep.z, dep.id); void units; };
   function restoreWorld() {
     for (const r of S.reports) geo.importProtected(r.deposits.map((d) => d.snap));
     for (const w of S.workOrders) for (const d of w.deposits) if (d.extracted) applyWorld(d, d.units, true);   // (old pits have healed: only the deposit stays worked out)
@@ -95,12 +97,14 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     const n = person(c);
     if (c.role === 'officer') { n.y = TAX.Y; place(n, TAX.officer.x, TAX.officer.z, TAX.officer.h); continue; }
     if (c.role === 'police') { n.y = TAX.Y; place(n, TAX.front.x, TAX.front.z, 0); n.shown = false; n.fade = 0; n.p.root.visible = false; n.mode = 'away'; continue; }
-    if (c.role === 'operator') { const o = exc?.operator ?? { x: 0, z: 0 }; n.y = heightAt(o.x, o.z); place(n, o.x, o.z, exc ? Math.atan2(exc.x - o.x, exc.z - o.z) : 0); continue; }
+    if (c.role === 'captain') { const d = BOAT_DOCK.driver; n.y = d.y; place(n, d.x, d.z, d.h); continue; }
+    if (c.role === 'operator') { const o = exc?.operator ?? { x: 0, z: 0 }; n.y = bridgeDeckY(o.x, o.z) ?? heightAt(o.x, o.z); place(n, o.x, o.z, exc ?   // (the yard touches a bridge ramp: stand on the deck, not in it)
+       Math.atan2(exc.x - o.x, exc.z - o.z) : 0); if (typeof window !== 'undefined') swapToGlb(n, scene, propMat, '/models/site_manager.glb', 'sitemanager'); continue; }
     if (c.desk) { const d = deskOf(c.desk); place(n, d.seat.x, d.seat.z, d.face, true); n.mode = 'seat'; continue; }
     if (c.role === 'boss') { place(n, ATS.cat.seat.x, ATS.cat.seat.z, Math.PI, true); n.mode = 'seat'; continue; }
     place(n, c.at.x, c.at.z, c.at.h);
   }
-  const cat = people.cat, harshit = people.harshit, operator = people.operator, hDesk = deskOf('harshit');
+  const captain = people.captain, boat = () => survey?.boatExc ?? null, cat = people.cat, harshit = people.harshit, operator = people.operator, hDesk = deskOf('harshit');
   if (people.kabir) { people.kabir.pCycle = 8; people.kabir.chat = true; } if (people.vikram) people.vikram.chat = true;
   const rngW = (n) => { n.rs = ((n.rs ?? seedOf(n.key) * 977 + 31) * 9301 + 49297) % 233280; return n.rs / 233280; };
 
@@ -149,7 +153,8 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
         const mate = people[c.partner]; n.spk -= dt; if (n.spk <= 0) n.spk = 2.5 + rngW(n) * 3; anim = (n.key === 'kabir' ? n.spk > 1.2 : n.spk < 1.2) ? 'hand' : 'idle';
         faceTo(n, mate.x, mate.z, dt, 5);
         if (n.key === 'kabir') { n.pCycle -= dt; if (n.pCycle <= 0 && !n.busy) { n.busy = true; n.pCycle = 22 + rngW(n) * 16; n.chat = false; run(n, [{ goto: c.lane }, { wait: 4, face: [c.at.x - 1, c.at.z], pose: 'read' }], () => { n.busy = false; n.chat = true; n.mode = 'stand'; }); } }
-      } else if (n.key === 'operator') { faceTo(n, exc.x, exc.z, dt, 2); if (dPlayer < 9) faceTo(n, px, pz, dt, 3); anim = dPlayer < 9 ? 'idle' : 'idle'; }
+      } else if (n.key === 'captain') { const b = boat(); if (dPlayer < 9) faceTo(n, px, pz, dt, 3); else if (b) faceTo(n, b.x, b.z, dt, 2); }
+      else if (n.key === 'operator') { faceTo(n, exc.x, exc.z, dt, 2); if (dPlayer < 9) faceTo(n, px, pz, dt, 3); anim = dPlayer < 9 ? 'idle' : 'idle'; }
       else if (n.key === 'harshit') { anim = n.pose ?? 'idle'; }
       else if (n.key === 'taxofficer') { if (dPlayer < 8) faceTo(n, px, pz, dt, 3); else n.h = angDamp(n.h, Math.PI, 3, dt); anim = dPlayer < 6 && Math.sin(A.clock * 0.7) > 0.8 ? 'hand' : 'idle'; }
     }
@@ -234,7 +239,10 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   const timers = []; const later = (s, f) => timers.push({ t: s, f });
 
   // ---------------------------------------------------------------- the construction site: the operator takes the work order, the machine runs
-  let op = null, ret = null, blockedMemo = new Map();
+  let op = null, bop = null, ret = null, blockedMemo = new Map();
+  /** the order's deposits still to take: the excavator operator digs the ground ones, the dredge boat captain the ones under water */
+  const left = (o, wet) => o.deposits.filter((d) => !d.unavailable && !d.extracted && M.isWater(d) === wet), landLeft = (o) => left(o, false), wetLeft = (o) => left(o, true);
+  const pending = () => S.workOrders.find((w) => w.status === M.ORDER.COLLECTED || (w.status === M.ORDER.ACTIVE && !op && !bop));
   const R = world.physics?.R, rapier = world.physics?.world, ball = R ? new R.Ball(2.1) : null, rot0 = { x: 0, y: 0, z: 0, w: 1 };
   const solidAt = (x, z) => !!(rapier && ball && rapier.intersectionWithShape({ x, y: heightAt(x, z) + 3.4, z }, rot0, ball, R.QueryFilterFlags.EXCLUDE_DYNAMIC));
   /** ground an excavator cannot cross: water and its banks, bridges, steep slopes, anything solid standing in the way */
@@ -247,7 +255,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   }
   /** the dig list of an order split among the machines: a Highlands deposit goes with a Highlands crew, and an order of more than 3 deposits (or one that spans both maps) is shared out among all four machines */
   function splitStops(order) {
-    const all = order.deposits.filter((d) => !d.unavailable).map((d) => ({ id: d.id, x: d.x, z: d.z })), n = all.length, K = 1 + extras.length;
+    const all = order.deposits.filter((d) => !d.unavailable && !d.extracted && !M.isWater(d)).map((d) => ({ id: d.id, x: d.x, z: d.z })), n = all.length, K = 1 + extras.length;
     const m2 = all.filter((d) => d.x > 10000), m1 = all.filter((d) => d.x <= 10000);
     if (K < 2 || (n <= 3 && (!m1.length || !m2.length))) return [all];
     let k2 = m2.length ? Math.max(1, Math.min(m2.length, Math.round((K * m2.length) / n))) : 0, k1 = K - k2;
@@ -256,9 +264,9 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     return [...chunk(m1, k1), ...chunk(m2, k2)].filter((g) => g.length);
   }
   function planFor(order, only = null, ex = exc, slot = 0) {
-    blockedMemo = new Map(); const stops0 = only ?? order.deposits.filter((d) => !d.unavailable), far = stops0.length > 0 && stops0[0].x > 10000;   // a Highlands order: the machine is taken there on the low-loader and starts at the airbase
+    blockedMemo = new Map(); const stops0 = only ?? landLeft(order), far = stops0.length > 0 && stops0[0].x > 10000;   // a Highlands order: the machine is taken there on the low-loader and starts at the airbase
     const home = far ? { x: STAGE2.x + slot * 11, z: STAGE2.z } : { x: ex.x, z: ex.z };
-    const stops = (only ?? order.deposits.filter((d) => !d.unavailable)).map((d) => ({ id: d.id, x: d.x, z: d.z }));
+    const stops = (only ?? landLeft(order)).map((d) => ({ id: d.id, x: d.x, z: d.z }));
     const standFn = (prev, s) => { const base = Math.atan2(prev.z - s.z, prev.x - s.x); for (const r of [STAND, 8.5, 11]) for (let k = 0; k < 16; k++) { const a = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 8), x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r; if (!blocked(x, z) && !blocked((x + s.x) / 2, (z + s.z) / 2)) return { x, z }; } return null; };
     return buildPlan({ start: home, home, stops, estimateSec: order.estimateSec, route: (a, b) => (far ? findRoute(a, b, blocked, { cell: 12, pad: 260, limit: 4000, cx: MAP2.cx }) : findRoute(a, b, blocked)), standFn });
   }
@@ -292,7 +300,8 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   }
   /** the operator takes the work order from the player's hand, reads it, and takes the machine out */
   function handOver() {
-    const o = M.openOrder(S); if (!o || o.status !== M.ORDER.COLLECTED || op) return;
+    const o = pending(); if (!o || op) return;
+    if (!landLeft(o).length) { say('RAVI', ['That order is all under water: I cannot take a machine there.', 'Take it to Captain Marco at the boat quay by the spawn: he runs the dredge boat.'], null, true); return; }
     const model = docModel('#ff7a1a'), held = holdNow(model); operator.pose = 'hand';
     later(0.9, () => {
       dropHeld(held); const m = docModel('#ff7a1a'); m.position.set(0.02, -0.55, 0.12); m.rotation.set(0.25, 0, 0); operator.p.armR.add(m); operator.pose = 'read';
@@ -300,7 +309,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
         m.removeFromParent(); operator.pose = null;
         const b = M.beginExcavation(S, o.id, rem, A.clock);
         if (!b.ok) { say('RAVI', [b.reason], null, true); return; }
-        say('RAVI', [`Work order ${o.id}, ${o.depositCount} deposit${o.depositCount === 1 ? '' : 's'}. Checked against the report: it matches. I am taking the machine out now.`, 'You can watch, or skip ahead: the result is the same either way.'], () => startOp(o));
+        say('RAVI', [`Work order ${o.id}, ${landLeft(o).length} deposit${landLeft(o).length === 1 ? '' : 's'} on the ground. Checked against the report: it matches. I am taking the machine out now.`, ...(wetLeft(o).length ? ['The deposits under water are not mine: take the order to Captain Marco at the boat quay.'] : []), 'You can watch, or skip ahead: the result is the same either way.'], () => startOp(o));
       });
     });
   }
@@ -324,7 +333,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     homeMachine();
   }
   function finishDeposit(id, quiet = false) {
-    const o = M.orderById(S, op?.woId ?? S.op?.woId ?? ''); if (!o) return;
+    const o = M.orderById(S, op?.woId ?? bop?.woId ?? S.op?.woId ?? ''); if (!o) return;
     const r = M.extractDeposit(S, o.id, id, rem, A.clock, applyWorld);
     if (r.ok && !r.already && !quiet) { const d = o.deposits.find((q) => q.id === id); notify(store, `${d.name.toUpperCase()} EXCAVATED (${r.units} units): ${o.deposits.filter((q) => q.extracted).length}/${o.deposits.filter((q) => !q.unavailable).length}`, 'ok'); save(); }
   }
@@ -332,7 +341,9 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   function finishOp(skipped) {
     if (!op || op.finishing) return false; op.finishing = true;
     const o = M.orderById(S, S.op?.woId ?? ''); if (!o) { op = null; return false; }
-    const r = M.completeOrder(S, o.id, rem, A.clock, applyWorld);
+    const partial = wetLeft(o).length > 0;                                                       // ground part of a mixed order: the boat captain still has his deposits
+    if (partial) { for (const d of landLeft(o)) M.extractDeposit(S, o.id, d.id, rem, A.clock, applyWorld); S.op = null; }
+    const r = partial ? { ok: true } : M.completeOrder(S, o.id, rem, A.clock, applyWorld);
     if (!r.ok) { notify(store, r.reason, 'warn'); op.finishing = false; return false; }
     const cur = stateAt(op.plan, Math.min(op.t, op.plan.total)), home = op.plan.events.find((e) => e.type === 'home'), away = Math.hypot(cur.x - exc.x, cur.z - exc.z);
     for (const sb of op.subs ?? []) { if (isFar(sb.plan)) A.portals?.setHome(sb.ex.mesh, 1); parkExtra(sb.ex); }
@@ -341,11 +352,72 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
       const homeRoute = home && op.t < home.t1 && cur.mode === 'home' ? { pts: home.pts, len: home.len, t: Math.max(0, op.t - home.t0) } : (() => { const q = findRoute({ x: cur.x, z: cur.z }, { x: exc.x, z: exc.z }, blocked); return { pts: q.pts, len: q.len, t: 0 }; })();
       ret = { ...homeRoute, h: op.h, y: op.y, pitch: op.pitch };
     } else parkMachine();
+    if (partial) { op = null; notify(store, 'GROUND DEPOSITS EXCAVATED: TAKE THE WORK ORDER TO CAPTAIN MARCO AT THE BOAT QUAY FOR THE ONES UNDER WATER', 'ok'); save(); publish(true); return true; }
     for (const j of CL.excavated(S, o)) notify(store, `${j.mineral.toUpperCase()} OF WORK ORDER ${j.id} EXCAVATED: TAKE THE FINAL REPORT TO ${j.name} AT ${j.company.toUpperCase()}`, 'ok');
     op = null; S.op = null; A.result = r.result; A.panel = 'result';
     notify(store, skipped ? 'EXCAVATION SKIPPED TO THE END: SAME RESULT' : 'EXCAVATION COMPLETE', 'ok'); save(); publish(true); return true;
   }
-  A.skip = () => (op && !op.finishing ? finishOp(true) : false);
+  A.skip = () => (op && !op.finishing ? finishOp(true) : bop ? skipBoat() : false);
+
+  // ---------------------------------------------------------------- the boat quay: the captain takes the work order, the dredge boat digs the deposits under water
+  /** the captain reads the order and sends the boat out (the same checks as RAVI; he only takes the deposits under water) */
+  function handBoat() {
+    const o = pending(), b = boat();
+    if (!b) { say('MARCO', ['The dredge boat is laid up for repairs. Come back later.'], null, true); return; }
+    if (bop || b.busy) { say('MARCO', ['The boat is already out. Watch her work, or skip ahead.'], null, true); return; }
+    if (!o) { say('MARCO', ['I only sail on an ATS Mining work order, for ore under water. Get one from Harshit, on the top floor of the office in the city.'], null, true); return; }
+    if (!wetLeft(o).length) { say('MARCO', ['Nothing on this order is under water: that is ground work.', 'Take it to Ravi, the excavator operator at the construction site.'], null, true); return; }
+    const model = docModel('#ff7a1a'), held = holdNow(model); captain.pose = 'hand';
+    later(0.9, () => {
+      dropHeld(held); const m = docModel('#ff7a1a'); m.position.set(0.02, -0.55, 0.12); m.rotation.set(0.25, 0, 0); captain.p.armR.add(m); captain.pose = 'read';
+      later(2.0, () => {
+        m.removeFromParent(); captain.pose = null;
+        const r = M.beginExcavation(S, o.id, rem, A.clock);
+        if (!r.ok) { say('MARCO', [r.reason], null, true); return; }
+        S.op = null;                                                                         // (the boat run is not saved: after a reload the order is simply handed over again)
+        const n = wetLeft(o).length;
+        if (!n) { say('MARCO', ['Every deposit on this order has already been taken.'], null, true); return; }
+        say('MARCO', [`Work order ${o.id}, ${n} deposit${n === 1 ? '' : 's'} under water. Checked against the report: it matches. Casting off.`, ...(landLeft(o).length ? ['The ground deposits are Ravi’s, at the construction site.'] : []), 'You can watch, or skip ahead: the result is the same either way.'], () => startBoatOp(o));
+      });
+    });
+  }
+  function startBoatOp(o) {
+    bop = { woId: o.id, queue: wetLeft(o).map((d) => ({ id: d.id, x: d.x, z: d.z, depth: d.depth, name: d.name })), done: 0, total: 0, finishing: false }; bop.total = bop.queue.length;
+    notify(store, `DREDGE BOAT LEAVING THE QUAY (${bop.total} deposit${bop.total === 1 ? '' : 's'} under water)`, 'ok'); sendBoat(o); publish(true);
+  }
+  /** the boat goes to the first deposit in the queue; one the boat cannot reach over water is struck off the order */
+  function sendBoat(o) {
+    const b = boat();
+    while (bop.queue.length) {
+      const q = bop.queue[0], site = { x: q.x, z: q.z, y: heightAt(q.x, q.z), layer: 'water', depth: q.depth ?? 4, machine: true, done: false, job: (ev) => onBoat(ev, o) };
+      if (b.call(site) != null) return;
+      const d = o.deposits.find((e) => e.id === q.id); if (d) d.unavailable = true; bop.queue.shift(); bop.total--;
+      notify(store, `${(q.name ?? 'DEPOSIT').toUpperCase()} CANNOT BE REACHED OVER WATER: STRUCK OFF THE ORDER`, 'warn');
+    }
+    if (!b.busy) finishBoatOp(false);                                                       // nothing left to dig: the boat never left
+  }
+  function onBoat(ev, o) {
+    if (!bop) return;
+    if (ev === 'dug') {
+      const q = bop.queue.shift(); finishDeposit(q.id); bop.done++; save();
+      if (bop.queue.length) sendBoat(o); else notify(store, 'DREDGING DONE: THE BOAT IS COMING HOME', 'info');
+    } else if (ev === 'gone') finishBoatOp(false);
+  }
+  function skipBoat() {
+    if (!bop || bop.finishing) return false;
+    for (const q of bop.queue) finishDeposit(q.id, true);
+    bop.queue = []; boat()?.reset(); return finishBoatOp(true);
+  }
+  /** the boat is back at the quay: the order is complete unless the ground deposits of a mixed order are still waiting for Ravi */
+  function finishBoatOp(skipped) {
+    if (!bop || bop.finishing) return false; bop.finishing = true;
+    const o = M.orderById(S, bop.woId); bop = null; if (!o) return false;
+    if (landLeft(o).length) { notify(store, 'UNDERWATER DEPOSITS EXCAVATED: TAKE THE WORK ORDER TO RAVI AT THE CONSTRUCTION SITE FOR THE GROUND ONES', 'ok'); save(); publish(true); return true; }
+    const r = M.completeOrder(S, o.id, rem, A.clock, applyWorld);
+    if (!r.ok) { notify(store, r.reason, 'warn'); publish(true); return false; }
+    for (const j of CL.excavated(S, o)) notify(store, `${j.mineral.toUpperCase()} OF WORK ORDER ${j.id} EXCAVATED: TAKE THE FINAL REPORT TO ${j.name} AT ${j.company.toUpperCase()}`, 'ok');
+    A.result = r.result; A.panel = 'result'; notify(store, skipped ? 'EXCAVATION SKIPPED TO THE END: SAME RESULT' : 'EXCAVATION COMPLETE', 'ok'); save(); publish(true); return true;
+  }
   function stepOp(dt) {
     if (op) {
       op.t += dt; const st = stateAt(op.plan, Math.min(op.t, op.plan.total));
@@ -385,7 +457,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   const invoiceDoc = (inv) => docModel(inv.kind === 'AORVIS' ? '#62d9ff' : '#ff7a1a');
   function received(inv) { M.markDelivered(S, inv.id); notify(store, `INVOICE ${inv.id} RECEIVED: ${inv.status}`, 'ok'); save(); publish(true); }
   function billingTick() {
-    if (!S.billing || A.away || bill || sgBusy || A.panel || A.dialog || op) return;
+    if (!S.billing || A.away || bill || sgBusy || A.panel || A.dialog || op || bop) return;
     const inv = M.nextInvoice(S); if (!inv) { S.billing = null; save(); return; }
     if (inv.kind === 'AORVIS') { if (!aorvis.billReady?.()) return; sgBusy = true; aorvis.deliverBill(inv, invoiceDoc(inv), () => { sgBusy = false; received(inv); }); }
     else startHarshitBill(inv);
@@ -575,8 +647,9 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     }
     { const ad = ATS.desks.find((d) => d.id === 'acct'); if (ATS.inside(player.pos.x, player.pos.z) && ATS.levelAt(py) === 0 && Math.hypot(player.pos.x - ad.stand.x, player.pos.z - ad.stand.z) < REACH) out.push({ d: 1, id: 'acct', text: 'PAY ATS MINING BILLS AT ACCOUNTS' }); }
     if (TAX.inside(player.pos.x, player.pos.z) && Math.hypot(player.pos.x - TAX.stand.x, player.pos.z - TAX.stand.z) < REACH + 0.6) out.push({ d: 1, id: 'tax', text: 'FILE AND PAY INCOME TAX' });
+    if (captain.shown && !bop && Math.hypot(player.pos.x - captain.x, player.pos.z - captain.z) < 3.4) { const o = pending(); out.push({ d: 1, id: 'captain', text: o ? 'HAND THE WORK ORDER TO THE DREDGE BOAT CAPTAIN' : 'TALK TO THE DREDGE BOAT CAPTAIN' }); }
     if (exc && !op && !ret && Math.hypot(player.pos.x - operator.x, player.pos.z - operator.z) < 3.4 && operator.shown) {
-      const o = S.workOrders.find((w) => w.status === M.ORDER.COLLECTED);
+      const o = pending();
       out.push({ d: 1, id: 'operator', text: o ? 'HAND THE WORK ORDER TO THE EXCAVATOR OPERATOR' : 'TALK TO THE EXCAVATOR OPERATOR' });
     }
     for (const p of A.providers ?? []) { const q = p(); if (q) out.push({ d: 1, ...q }); }
@@ -589,14 +662,15 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     else if (n.id === 'bill') { bill.phase = 'hand'; bill.t = 0; const m = invoiceDoc(bill.inv); player.char?.setHeld?.(m); }
     else if (n.id === 'acct') A.openAccounts('ATS');
     else if (n.id === 'tax') A.openTax();
-    else if (n.id === 'cat') { face(cat); if (S.prep) say('CAT', ['Harshit is on it: the work order will be on his desk in a moment.'], null, true); else if (op) say('CAT', ['The machine is already out. Watch the countdown, or skip it: the result is the same.'], null, true); else A.openCat(); }
+    else if (n.id === 'cat') { face(cat); if (S.prep) say('CAT', ['Harshit is on it: the work order will be on his desk in a moment.'], null, true); else if (op || bop) say('CAT', ['The machine is already out. Watch the countdown, or skip it: the result is the same.'], null, true); else A.openCat(); }
     else if (n.id === 'harshit') {
       face(harshit);
       if (h.hasDoc) collect();
       else if (S.prep) say('HARSHIT', ['One moment, I am still preparing the work order.'], null, true);
       else say('HARSHIT', ['I am CAT’s executive assistant. Excavation work orders come through CAT, once RJD has referred a report.', 'Come back to me when CAT has given the word.'], null, true);
-    } else if (n.id === 'operator') {
-      const o = S.workOrders.find((w) => w.status === M.ORDER.COLLECTED);
+    } else if (n.id === 'captain') { face(captain); handBoat(); }
+    else if (n.id === 'operator') {
+      const o = pending();
       if (o) handOver(); else say('RAVI', ['I only dig from an ATS Mining work order. Get one from Harshit, on the top floor of the office in the city.', 'No order, no machine.'], null, true);
     }
     return true;
@@ -635,7 +709,9 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     const o = M.openOrder(S), cx = ATS.cat.stand.x, cz = ATS.cat.stand.z;
     if (A.result || S.billing) return S.billing ? { text: 'THE INVOICES ARE ON THEIR WAY TO YOU.', x: null } : null;
     if (op) return { text: 'EXCAVATION IN PROGRESS: WATCH THE MACHINE, OR SKIP AHEAD.', x: exc.x, z: exc.z, label: 'EXCAVATION YARD' };
-    if (o?.status === M.ORDER.COLLECTED) return { text: 'TAKE THE WORK ORDER TO THE EXCAVATOR OPERATOR AT THE CONSTRUCTION SITE.', x: exc?.operator.x ?? 0, z: exc?.operator.z ?? 0, label: 'EXCAVATOR OPERATOR' };
+    if (bop) return { text: 'DREDGING IN PROGRESS: WATCH THE BOAT, OR SKIP AHEAD.', x: BOAT_DOCK.x, z: BOAT_DOCK.z, label: 'BOAT QUAY' };
+    if ((o?.status === M.ORDER.COLLECTED || o?.status === M.ORDER.ACTIVE) && wetLeft(o).length && !landLeft(o).length) return { text: 'TAKE THE WORK ORDER TO THE DREDGE BOAT CAPTAIN AT THE BOAT QUAY, NEXT TO THE SPAWN: THE ORE IS UNDER WATER.', x: BOAT_DOCK.x, z: BOAT_DOCK.z, label: 'DREDGE BOAT CAPTAIN' };
+    if (o?.status === M.ORDER.COLLECTED || o?.status === M.ORDER.ACTIVE) return { text: 'TAKE THE WORK ORDER TO THE EXCAVATOR OPERATOR AT THE CONSTRUCTION SITE.', x: exc?.operator.x ?? 0, z: exc?.operator.z ?? 0, label: 'EXCAVATOR OPERATOR' };
     if (o?.status === M.ORDER.ISSUED) return { text: 'COLLECT THE WORK ORDER FROM HARSHIT (TOP FLOOR, ATS MINING).', x: ATS.entry.x, z: ATS.entry.z, label: 'ATS MINING' };
     if (S.prep) return { text: 'HARSHIT IS PREPARING THE WORK ORDER.', x: null };
     if (S.referredId) return { text: 'RJD HAS REFERRED YOU: VISIT CAT ON THE TOP FLOOR OF ATS MINING (CITY 1, EAST OF AORVIS).', x: ATS.entry.x, z: ATS.entry.z, label: 'ATS MINING' };
@@ -649,7 +725,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     store.set({
       ats: {
         panel: A.panel, cat: A.panel === 'cat' ? catData() : null, doc: A.doc, result: A.result, reports: A.panel === 'cat' || A.panel === 'archive' ? S.reports.map(detail) : null,
-        op: op ? { woId: op.woId, remaining: Math.max(0, op.plan.total - op.t), total: op.plan.total, done: (op.doneN ?? 0) + (op.subs ?? []).reduce((n, q) => n + (q.doneN ?? 0), 0), count: [op.plan, ...(op.subs ?? []).map((q) => q.plan)].reduce((n, p) => n + p.events.filter((e) => e.type === 'dig').length, 0), machines: 1 + (op.subs ?? []).length, speedKmh: Math.round((op.speed ?? 0) * 3.6), mode: op.mode ?? 'drive', left: mmss(Math.max(0, op.plan.total - op.t)) } : null,
+        op: !op && bop ? { woId: bop.woId, remaining: Math.max(0, (boat()?.eta ?? 0) * (1 - (boat()?.progress ?? 0))), total: bop.total, done: bop.done, count: bop.total, machines: 1, speedKmh: 0, mode: 'dredge', left: mmss(Math.max(0, (boat()?.eta ?? 0) * (1 - (boat()?.progress ?? 0)))) } : op ? { woId: op.woId, remaining: Math.max(0, op.plan.total - op.t), total: op.plan.total, done: (op.doneN ?? 0) + (op.subs ?? []).reduce((n, q) => n + (q.doneN ?? 0), 0), count: [op.plan, ...(op.subs ?? []).map((q) => q.plan)].reduce((n, p) => n + p.events.filter((e) => e.type === 'dig').length, 0), machines: 1 + (op.subs ?? []).length, speedKmh: Math.round((op.speed ?? 0) * 3.6), mode: op.mode ?? 'drive', left: mmss(Math.max(0, op.plan.total - op.t)) } : null,
         items: items(), bills: S.invoices.filter((i) => i.delivered && i.status === 'PENDING PAYMENT').map((i) => ({ id: i.id, company: i.kind === 'AORVIS' ? 'AORVIS' : 'ATS MINING', amount: i.amount, ref: i.woId ?? i.reportId ?? '' })), prompt: A.prompt, dialog: A.dialog ? { speaker: A.dialog.speaker, text: A.dialog.lines[A.dialog.i], more: A.dialog.i < A.dialog.lines.length - 1 } : null,
         objective: ob && { text: ob.text, label: ob.label, x: ob.x ?? null, z: ob.z ?? null, dist: ob.x != null ? Math.hypot(player.pos.x - ob.x, player.pos.z - ob.z) : null },
         mayors: A.mayors?.view?.() ?? null, field: aorvis.fieldInfo?.() ?? null, client: A.panel === 'client' ? clientData() : null, clientJobs: CL.activeJobs(S).filter((j) => j.status !== CL.JOB.OFFER).map(jobView),
@@ -660,9 +736,10 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   }
   let screenT = 0, saveT = 0;
   A.update = (dt) => {
-    A.clock += dt; const px = player.pos.x, pz = player.pos.z, near = ATS.inside(px, pz, -40) || TAX.inside(px, pz, -40) || (exc && Math.hypot(px - exc.x, pz - exc.z) < 90);
+    A.clock += dt; const px = player.pos.x, pz = player.pos.z, near = ATS.inside(px, pz, -40) || TAX.inside(px, pz, -40) || (exc && Math.hypot(px - exc.x, pz - exc.z) < 90) || Math.hypot(px - BOAT_DOCK.x, pz - BOAT_DOCK.z) < 90;
     for (let k = timers.length - 1; k >= 0; k--) { timers[k].t -= dt; if (timers[k].t <= 0) timers.splice(k, 1)[0].f(); }
     if (A.dialog?.timeout) { A.dialog.idle -= dt; if (A.dialog.idle <= 0) { const d = A.dialog; A.dialog = null; d.onClose?.(); publish(true); } }
+    captain.shown = !bop;                                                                   // aboard (in the cab) while the boat is out, back on the planks when it is moored
     const busyHarshit = bill && harshit.mode === 'away';
     if (!A.away) for (const n of Object.values(people)) { if (n === cop || (n === harshit && busyHarshit)) continue; if (n === operator ? !exc : !near && n.mode !== 'script') continue; stepPerson(n, dt); }
     if (bill && !A.away) stepBill(dt); if (visit && !A.away) stepVisit(dt);               // (the walkers wait where they are; the timers above keep running)
@@ -670,7 +747,7 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
     else {
       const tk = M.tickTax(S, dt); if (tk === 'jail') jailNow();
       if (M.shouldNotify(S)) notify(store, `YOUR INCOME TAX BILL IS ${fmt0(M.taxDue(S))}: PAY IT AT THE INCOME TAX DEPARTMENT BEFORE IT PASSES ${fmt0(M.TAX_POLICE)}`, 'warn');
-      if (M.shouldWarn(S) && !A.away && !visit && !bill && !sgBusy && !op && !A.panel && !A.dialog) startPoliceVisit();
+      if (M.shouldWarn(S) && !A.away && !visit && !bill && !sgBusy && !op && !bop && !A.panel && !A.dialog) startPoliceVisit();
     }
     homeMachine(); stepOp(dt); healScars(dt); stepTaxGate(dt);
     if (S.prep && harshit.mode === 'seat' && !harshit.script && !h.hasDoc && !bill && !A.dialog && A.clock > 1) startPrep(S.prep.stage === 'typing');   // (a saved game: carry on where Harshit was)

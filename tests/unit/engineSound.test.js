@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { newEngine, startEngine, stopEngine, stepEngine, rpmInGear, fireHz, ENGINE, PROFILES, KIND_PROFILE } from '../../src/engine/engineSound.js';
 import { AIR_PROFILES, KIND_AIR } from '../../src/engine/audio/vehicleSound.js';
 import { describe, it, expect } from 'vitest';
@@ -57,5 +58,31 @@ describe('aircraft and drone voices', () => {
   it('every flying kind has a voice profile', () => {
     for (const k of ['heli', 'cargoheli', 'plane2', 'plane6', 'boat']) expect(AIR_PROFILES[KIND_AIR[k]], k).toBeTruthy();
     expect(AIR_PROFILES.drone).toBeTruthy();
+  });
+});
+// Measured numbers: scripts/audioMeasure.mjs renders every voice offline (node-web-audio-api) and writes tests/unit/audioMeasured.json. Re-run it after changing a profile.
+describe('measured: the vehicles and footsteps sound clearly different', () => {
+  const M = JSON.parse(readFileSync(new URL('./audioMeasured.json', import.meta.url), 'utf8')), idle = (n) => M.engines[n].idle, c = (n) => idle(n).centroid;
+  it('the GMC is a deep sub-bass rumble and the tuk-tuk a thin tinny rattle: a wide margin on both measures', () => {
+    const gmc = idle(M.kinds.gmc), tuk = idle(M.kinds.tuktuk);
+    expect(gmc.low120 > 0.8 && tuk.low120 < 0.05).toBe(true);                       // share of the power below 120 Hz
+    expect(tuk.centroid > 6 * gmc.centroid).toBe(true);                             // spectral centroid, Hz
+    expect(tuk.f0Strength < 0.3 && gmc.f0Strength > 0.8).toBe(true);                // the putt-putt is irregular, the V8 steady
+  });
+  it('every engine kind sits at its own place: V8 < diesel / boat / car < bike < tuk-tuk by centroid', () => {
+    expect(c('car') > 1.2 * c('v8') && c('bike') > 2.5 * c('car') && c('tuktuk') > 1.25 * c('bike')).toBe(true);
+    expect(c('diesel') > 3 * c('v8') && idle('diesel').low120 < 0.6 && idle('boat').low120 < 0.4).toBe(true);
+    expect(idle('bike').low120 < 0.05).toBe(true);
+  });
+  it('helicopter, plane, drone differ from each other and from the road engines', () => {
+    const a = M.air, cc = (n) => a[n].cruise.centroid;
+    expect(cc('heli') > 5 * cc('plane2') && cc('drone') > 5 * cc('plane2') && a.plane2.cruise.low120 > 0.6 && a.drone.cruise.low120 < 0.01).toBe(true);
+    expect(a.cargoheli.cruise.centroid < a.heli.cruise.centroid / 5).toBe(true);
+  });
+  it('grass is airy with no low end; stone, dirt and wood have a thud', () => {
+    const S = M.steps;
+    expect(S.grass.low200 < 0.005 && S.grass.centroid > 2500 && S.sand.low200 < 0.005).toBe(true);
+    expect(S.stone.low200 > 0.03 && S.dirt.low200 > 0.5 && S.wood.low200 > 0.5).toBe(true);
+    expect(S.gravel.centroid > S.stone.centroid && S.water.low200 < 0.05).toBe(true);
   });
 });

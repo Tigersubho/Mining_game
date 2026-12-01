@@ -1,16 +1,18 @@
-/** the player's looks: the blocky puppet (default) or one of two rigged 3D characters (public/models/hero.glb and hero_m.glb, see CREDITS.md) */
+/** the player's looks: the blocky puppet (default) or a rigged 3D Polyfork character (public/models/*.glb, CC BY 4.0, see CREDITS.md) */
+const pf = (id, name, blurb) => ({ badge: 'PF', name, blurb: `${blurb} Own clothes; tools, instruments and scuba gear work, the closet outfits do not change them.`, url: `/models/${id}.glb` });
 export const SKINS = {
   classic: { name: 'CLASSIC', blurb: 'The blocky low-poly miner of Mining Haven. Light and quick, the default look.' },
-  hero_f: { badge: '3F', name: 'FEMALE', blurb: 'A rigged 3D woman with real walk and run animations. Every outfit, tool and instrument works on her too.', url: '/models/hero.glb' },
-  hero_m: { badge: '3M', name: 'MALE', blurb: 'A rigged 3D man with real walk and run animations. Every outfit, tool and instrument works on him too.', url: '/models/hero_m.glb' },
-  surveyor: { badge: 'PF', name: 'SURVEYOR', blurb: 'A rigged 3D surveyor in her own site clothes (Polyfork, trial). Tools, instruments and scuba gear work; the closet outfits do not change her clothes.', url: '/models/surveyor.glb' },
+  surveyor: pf('surveyor', 'SURVEYOR', 'A rigged 3D surveyor in site clothes.'),
+  baggage: pf('baggage', 'BAGGAGE HANDLER', 'A rigged 3D baggage handler in hi-vis and gloves.'),
+  engineer: pf('engineer', 'AIRCRAFT ENGINEER', 'A rigged 3D aircraft engineer in overalls and a tool belt.'),
+  erector: pf('erector', 'STEEL ERECTOR', 'A rigged 3D steel erector in hard hat and harness belt.'),
 };
 export const SKIN_IDS = Object.keys(SKINS);
 export const SKIN_KEY = 'mining-haven-skin';
 
 /** the skin kept from the last visit ('classic' when none, or when storage is blocked) */
 export function savedSkin() {
-  try { const k = typeof localStorage === 'undefined' ? null : localStorage.getItem(SKIN_KEY); return k === 'hero' ? 'hero_f' : k in SKINS ? k : 'classic'; } catch { return 'classic'; }   // ('hero' was the first saved name of the female skin)
+  try { const k = typeof localStorage === 'undefined' ? null : localStorage.getItem(SKIN_KEY); return k in SKINS ? k : 'classic'; } catch { return 'classic'; }
 }
 
 /** put the body `next` where `prev` stands with the same clothes, tool, carried things, gear, pose and visibility; then drop `prev` */

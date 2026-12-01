@@ -47,14 +47,15 @@ No new files: the ballast, platforms, bridge decks and tunnel faces reuse the ro
 ## Street furniture (`public/models/props.glb`, built by `scripts/assets/make_props.mjs`)
 Original low-poly models authored from primitives by the script (no third-party asset), released CC0 1.0: city arm lamp, park lamp, median double-arm lamp, floodlight mast, bench, jersey barrier, shipping container (about 215 KB, 1 file, vertex colours, 52 to 620 triangles each). Drawn as instanced meshes by `src/engine/world/propInstances.js`.
 
-## Female player skin (`public/models/hero.glb`, fetched by `scripts/assets/make_hero.mjs`)
-"Casual Character" (rigged, animated low-poly man: 5.8k triangles, 1.4 MB, 24 clips) by Quaternius, via Poly Pizza, licence CC0 1.0 (public domain). https://poly.pizza/m/kZ3DmIoGip (https://quaternius.com)
-Used as downloaded (skeleton and clips kept). In the game (`src/engine/player/riggedCharacter.js`) its four meshes are merged into one skinned mesh, the clothes are recoloured per outfit (vertex colours), and the hats and tie are added in code; the Idle, Walk and Run clips are used as they are. No attribution required, credited anyway.
-
-## Male player skin (`public/models/hero_m.glb`)
-"Man" (rigged, animated low-poly man: 1.9k triangles, 0.5 MB, clips Man_Idle / Man_Walk / Man_Run and more) by Quaternius, via Poly Pizza, licence CC0 1.0 (public domain). https://poly.pizza/m/HMnuH5geEG (https://quaternius.com)
-Used as downloaded. In the game (`src/engine/player/riggedCharacter.js`, the `hero_m` entry of MODELS) its six primitives are merged into one skinned mesh, its bare legs and feet are painted as trousers and shoes per outfit, and the hats and tie are added in code. No attribution required, credited anyway.
-
 ## Surveyor player skin (`public/models/surveyor.glb`)
 "Surveyor" by Polyfork (https://polyfork.dev/asset/surveyor-82e5c7), licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Credit line: "Surveyor by Polyfork (https://polyfork.dev/asset/surveyor-82e5c7), CC BY 4.0". Downloaded from https://polyfork.dev/cdn/surveyor-82e5c7.glb (Mixamo bone names, clips Idle / Walk / Run, its own vertex-coloured clothes).
 Used as downloaded; the game scales it to 1.75 m (the `surveyor` entry of MODELS in `src/engine/player/riggedCharacter.js`). Outfit choices do not recolour it.
+
+## More Polyfork characters (`public/models/baggage.glb`, `engineer.glb`, `erector.glb`, `site_manager.glb`)
+All CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), downloaded as is from https://polyfork.dev/cdn/<id>.glb (same Mixamo rig; hand props hidden in code, see `MODELS` in `src/engine/player/riggedCharacter.js`). `baggage.glb` ships without clips: the game borrows the Surveyor's Idle / Walk / Run.
+- Baggage Handler by Polyfork (https://polyfork.dev/asset/baggage-handler-0823f5), CC BY 4.0 (skin)
+- Aircraft Maintenance Engineer by Polyfork (https://polyfork.dev/asset/aircraft-maintenance-engineer-8bd28d), CC BY 4.0 (skin)
+- Steel Erector by Polyfork (https://polyfork.dev/asset/steel-erector-124bef), CC BY 4.0 (skin)
+- Site Manager by Polyfork (https://polyfork.dev/asset/site-manager-d60b95), CC BY 4.0 (NPC Ravi, not a skin)
+
+Removed: the Quaternius female / male player skins (hero.glb, hero_m.glb, now in the git-ignored `models_original/`).

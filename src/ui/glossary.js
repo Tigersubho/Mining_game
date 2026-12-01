@@ -4,6 +4,7 @@
  */
 export const GLOSSARY = {
   // ---- instruments (by sensor id)
+  radargram: 'A radargram stacks one radar echo per step along the line: flat bands are layers, curved hyperbolas are buried objects (the tip of the curve is the object), dark streaks are where the ground ate the signal. Newest trace is on the right.',
   gpr: 'Ground Penetrating Radar: sends radar pulses down and records the echoes, like an ultrasound of the shallow ground.',
   mag: 'Magnetometer: measures tiny changes in the Earth\'s magnetic field caused by magnetic rock and minerals.',
   gamma: 'Gamma ray spectrometer: counts natural radioactivity (potassium, uranium, thorium) in the top half metre of soil.',

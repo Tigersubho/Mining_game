@@ -240,7 +240,7 @@ describe('ATS Mining: the three-storey building', () => {
 
 describe('ATS Mining: the people', () => {
   it('three people work on the ground floor (a small team), Harshit is not one of them, and CAT and Harshit each exist exactly once on the top floor', () => {
-    const ground = CREW.filter((c) => c.level === 0 && c.role !== 'operator'); expect(ground).toHaveLength(3); expect(ground.some((c) => c.key === 'harshit' || c.key === 'cat')).toBe(false);
+    const ground = CREW.filter((c) => c.level === 0 && c.role !== 'operator' && c.role !== 'captain'); expect(ground).toHaveLength(3); expect(ground.some((c) => c.key === 'harshit' || c.key === 'cat')).toBe(false);
     expect(CREW.filter((c) => c.key === 'cat')).toHaveLength(1); expect(CREW.filter((c) => c.key === 'harshit')).toHaveLength(1); expect(CREW.filter((c) => /harshit/i.test(c.name))).toHaveLength(1);
     const cat = CREW.find((c) => c.key === 'cat'), hs = CREW.find((c) => c.key === 'harshit'); expect(cat.level).toBe(2); expect(cat.role).toBe('boss'); expect(hs.level).toBe(2); expect(hs.role).toBe('assistant'); expect(hs.desk).toBe('harshit');
     expect(CREW.filter((c) => c.level === 1).length).toBeGreaterThanOrEqual(2); expect(new Set(CREW.map((c) => c.key)).size).toBe(CREW.length); expect(new Set(CREW.map((c) => c.name)).size).toBe(CREW.length);

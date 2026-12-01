@@ -24,6 +24,8 @@ const KEYS = {
   'res+': { sensor: 'res', need: (p) => p.res / 0.3, label: 'HIGH RESISTIVITY' },
   'seis-': { sensor: 'seis', need: (p) => -p.vel / 150, label: 'LOW VELOCITY' },
   'seis+': { sensor: 'seis', need: (p) => p.vel / 150, label: 'HIGH VELOCITY' },
+  sbes: { sensor: 'sbes', need: (p) => (p.dens ?? 0) / 0.35, label: 'BED MOUND' },   // an echosounder sees a heavy, hard body as a mound / hard return
+  mbes: { sensor: 'mbes', need: (p) => (p.dens ?? 0) / 0.35, label: 'BED MOUND / HARD RETURN' },
   gpr: { sensor: 'gpr', need: (p) => p.gpr / 0.4, label: 'RADAR' },
   'grav+': { sensor: 'grav', need: (p) => (p.dens ?? 0) / 0.35, label: 'GRAVITY HIGH' },
   'grav-': { sensor: 'grav', need: (p) => -(p.dens ?? 0) / 0.35, label: 'GRAVITY LOW' },
@@ -31,7 +33,7 @@ const KEYS = {
   U: { sensor: 'gamma', need: (p) => p.U / 1.5, label: 'URANIUM' },
   Th: { sensor: 'gamma', need: (p) => p.Th / 3, label: 'THORIUM' },
 };
-export const SENSOR_LABEL = { mag: 'MAG', emi: 'EMI', ip: 'IP', res: 'RES', seis: 'SEIS', gpr: 'GPR', gamma: 'GAMMA', grav: 'GRAV' };
+export const SENSOR_LABEL = { mag: 'MAG', emi: 'EMI', ip: 'IP', res: 'RES', seis: 'SEIS', gpr: 'GPR', gamma: 'GAMMA', grav: 'GRAV', sbes: 'SBES', mbes: 'MBES' };
 
 /** the response key of one anomaly */
 export function keyOf(a) {

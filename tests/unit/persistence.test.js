@@ -49,7 +49,7 @@ describe('underwater deposits are always within a pickaxe', () => {
       geo.reshuffle(e);
       for (const d of geo.deposits) {
         const x = d.x, z = d.z, surf = waterLevelAt(x, z), h = heightAt(x, z);
-        if (d.layer === 'water') { wet++; const top = surf - h + d.depth; expect(top, `water deposit ${d.id} epoch ${e}`).toBeLessThanOrEqual(1); expect(d.depth).toBeLessThanOrEqual(1.5); }
+        if (d.layer === 'water' && d.waterDepth <= 0.68) { wet++; const top = surf - h + d.depth; expect(top, `water deposit ${d.id} epoch ${e}`).toBeLessThanOrEqual(1); expect(d.depth).toBeLessThanOrEqual(1.5); }
         else if (d.layer === 'surface') expect(h - surf, `surface deposit ${d.id} epoch ${e} is under water`).toBeGreaterThan(0.3);
       }
     }

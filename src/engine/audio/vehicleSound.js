@@ -12,8 +12,8 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const AIR_PROFILES = {
   heli: { kind: 'rotor', hz: [15, 24], pitch: 62, whine: 1700, rumble: 0.5, vol: 0.55, up: 0.35 },            // a 4-blade rotor: chop 15-24 Hz, spooling up in about 8 s
   cargoheli: { kind: 'rotor', hz: [11, 17], pitch: 48, whine: 1100, rumble: 0.9, vol: 0.7, up: 0.25 },         // bigger, slower rotor, deeper thump, more rumble
-  plane2: { kind: 'prop', cyl: 4, rpm: [800, 2500], lp: 520, vol: 0.45, up: 0.9 },
-  plane6: { kind: 'prop', cyl: 6, rpm: [750, 2400], lp: 420, vol: 0.5, up: 0.7 },
+  plane2: { kind: 'prop', cyl: 4, rpm: [800, 2500], lp: 900, vol: 0.45, up: 0.9 },
+  plane6: { kind: 'prop', cyl: 6, rpm: [750, 2400], lp: 650, vol: 0.5, up: 0.7 },
   drone: { kind: 'multirotor', vol: 0.12, up: 3 },
   hull: { kind: 'hull', vol: 0.5, up: 2 },
 };
@@ -78,7 +78,7 @@ export function createAirSound(ctx, dest, noise, P) {
     if (P.kind === 'rotor') {
       hz = P.hz[0] * s * (1 + (P.hz[1] / P.hz[0] - 1) * load);                    // blade passes a second: the rotor winds up with the lever
       N.loop.playbackRate.setTargetAtTime(Math.max(0.05, hz / 20), ctx.currentTime, 0.1);
-      to(N.pulse.gain, (0.4 + 0.5 * load + 0.2 * speed) * s * s, 0.1); to(N.wg.gain, 0.012 + 0.03 * s * s * (0.5 + load), 0.2);
+      to(N.pulse.gain, (0.4 + 0.5 * load + 0.2 * speed) * s * s, 0.1); to(N.wg.gain, 0.006 + 0.014 * s * s * (0.5 + load), 0.2);
       to(N.w1.frequency, P.whine * (0.35 + 0.65 * s) * (1 + 0.12 * load), 0.15); to(N.w2.frequency, P.whine * 2.02 * (0.35 + 0.65 * s), 0.15);
       to(N.hg.gain, 0.02 * s * (0.5 + load), 0.2); to(N.rg.gain, P.rumble * 0.2 * s * (0.6 + 0.4 * load), 0.2);
     } else if (P.kind === 'prop') {

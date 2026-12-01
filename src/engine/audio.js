@@ -1,7 +1,8 @@
 import { inCity } from './world/city.js';
 import { createEngineSound, PROFILES, KIND_PROFILE } from './engineSound.js';
 import { createAirSound, AIR_PROFILES, KIND_AIR } from './audio/vehicleSound.js';
-import { createFootsteps, surfaceAt } from './audio/footsteps.js';
+import { createFootsteps } from './audio/footsteps.js';
+import { surfaceAt } from './audio/surface.js';
 import { regionWeights, waterLevelAt, heightAt } from './world/terrain.js';
 import { AV } from './world/aorvisHall.js';
 import { ATS } from './world/atsHall.js';

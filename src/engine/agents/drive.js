@@ -28,7 +28,7 @@ export const SPECS = {
   plane6: { name: 'Six-seater Plane', top: 250 / 3.6, boost: 250 / 3.6, accel: 3.4, turn: 0.45, cruise: 230 / 3.6, len: 11.6, wid: 14, flies: true, plane: true, stall: 72 / 3.6, rotate: 85 / 3.6, climb: 7, dive: 6, sink: 7.5, bank: 0.5, thrRate: 0.4, ceiling: 700 },
   cargoheli: { name: 'Cargo Helicopter', top: 70 / 3.6, boost: 70 / 3.6, accel: 2.2, turn: 0.55, cruise: 12, len: 22, wid: 7, flies: true, climb: 3, ceiling: 140 },
   boat: { name: 'River Boat', top: 22 / 3.6, boost: 22 / 3.6, accel: 2.2, turn: 0.8, cruise: 4.8, len: 6.4, boat: true },
-  ptruck: { name: 'Pickup truck', top: 32 / 3.6, boost: 37 / 3.6, accel: 8, turn: 1.4, cruise: 5.5, len: 5.9 },
+  ptruck: { name: 'Pickup truck', top: 80 / 3.6, boost: 80 / 3.6, accel: 8, turn: 1.4, cruise: 5.5, len: 5.9 },
   sitetruck: { name: 'Site Truck', top: 4.166, boost: 4.166, accel: 4, turn: 1.2, cruise: 4.144, len: 6.5 },
 };
 export const BOOST_DRAIN = 0.28; // fraction of the boost tank per second

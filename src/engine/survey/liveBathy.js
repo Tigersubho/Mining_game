@@ -75,6 +75,8 @@ export function paintEcho(cv, S, now, d) {
   g.fillText(`${Math.round(span)} m of track`, pl + 4, top + gh + 12);
   const [nowD, nowBs] = depthAtS(s1); g.fillStyle = '#ffe9a8'; g.font = '700 15px ui-monospace, Menlo, monospace'; g.fillText(`${nowD.toFixed(1)} m`, W - 76, top + 18);
   if (mb) { g.font = '10px ui-monospace, Menlo, monospace'; g.fillStyle = '#b9dff0'; g.fillText(`BS ${nowBs.toFixed(0)} dB`, W - 76, top + 31); }
+  const win = R.filter((r) => r.s >= s1 - 25 && r.v.depth != null), mean = win.reduce((q, r) => q + r.v.depth, 0) / Math.max(1, win.length);
+  if (nowBs > -16 || (!mb && nowD < mean - 0.35)) { g.fillStyle = '#ff6a3a'; g.font = '700 11px ui-monospace, Menlo, monospace'; g.fillText(mb && nowBs > -16 ? 'HARD RETURN' : 'BED BLIP', W - 96, top + 44); }   // a hard return (loud backscatter) / a blip on the bed: a body under the water
   if (mb) {   // the swath: the bed across the track under the transducer, with the beam fan
     const sy = top + gh + 20, sh = H - sy - 6, half = footprint('mbes', d.mode), fx = Math.cos(d.yaw), fz = -Math.sin(d.yaw), cx = pl + pw / 2, N = 36, dm = Math.max(6, nowD * 1.8);
     g.fillStyle = '#071826'; g.fillRect(pl, sy, pw, sh); g.strokeStyle = 'rgba(120,220,255,0.35)'; g.lineWidth = 1;

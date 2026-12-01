@@ -227,13 +227,18 @@ function roadIndex() {
   return (ROAD_IDX = m);
 }
 
-/** distance from (x,z) to the nearest route edge (<0 = on a road); 60 when no road is within 60 m */
+/** distance from (x,z) to the nearest route edge or bridge deck (<0 = on a road); 60 when none is within 60 m (a deck can be wider than its route, and carries parapets: nothing is planted on it) */
 export function nearRoad(x, z) {
   const m = roadIndex(), cx = Math.floor(x / RC), cz = Math.floor(z / RC);
   let best = 60;
   for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
     const l = m.get((cx + i) * 8192 + (cz + j)); if (!l) continue;
     for (let k = 0; k < l.length; k += 3) { const d = Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]; if (d < best) best = d; }
+  }
+  for (const b of BRIDGES) {
+    const dx = x - b.x, dz = z - b.z, s = Math.abs(dx * b.dirx + dz * b.dirz) - b.length / 2, t = Math.abs(-dx * b.dirz + dz * b.dirx) - b.width / 2 - 0.6;   // (0.6 m: the parapet)
+    const d = s < 0 && t < 0 ? Math.max(s, t) : Math.hypot(Math.max(s, 0), Math.max(t, 0));
+    if (d < best) best = d;
   }
   return best;
 }
@@ -378,7 +383,7 @@ for (const d of [74, 104]) spoke(d, B, C, rB, rC, `spoke-BC-${d}`);
     h: (x, z) => heightAt(x, z),
     site: (cx, cz) => {
       const hc = heightAt(cx, cz);
-      if (hc < 1.6 || hc > 8 || riverS(cx, cz) < 60) return null;
+      if (hc < 1.6 || hc > 8 || riverS(cx, cz) < 60 || riverS(cx, cz + 14) < 70) return null;   // (the farm's fields and track must not sit on a river bank)
       let rough = 0;
       for (let k = 0; k < 12; k++) for (const rr of [30, 60]) rough = Math.max(rough, Math.abs(heightAt(cx + Math.cos(k * 30 * DEG) * rr, cz + Math.sin(k * 30 * DEG) * rr) - hc));
       return rough <= 7 ? rough : null;
@@ -412,7 +417,7 @@ for (const d of [74, 104]) spoke(d, B, C, rB, rC, `spoke-BC-${d}`);
     track.closed = true; NETWORK.routes.push(track);
     lay(access, `farm-road-${idx}`, { kind: 'haul', width: 5, color: GRAVEL_COLOR });
     addKeepOut(farm.cx, farm.cz + 14, 108);
-    PADS.push({ x: farm.cx, z: farm.cz + 14, r: 80, blend: 46 }); // level the ground for the farm (fills any pond inside it)
+    PADS.push({ x: farm.cx, z: farm.cz + 14, r: 80, blend: 46, keepWater: true }); // level the ground for the farm (rivers / lakes beside it stay: the pad fades out over them)
     farm.index = idx; NETWORK.farms.push(farm);
   });
 }
@@ -460,6 +465,8 @@ export const EXPRESSWAY_ROUTE = { route: null, branch: null };
 {
   const E = EXPRESSWAY;
   const r = addRoute(E.open.map((p) => [p[0], p[1]]), EXP6.width, HWY, 'highway', 'expressway', 1); r.spec = EXP6; r.keepEnd = [r.pts[0], r.pts.at(-1)]; NETWORK.routes.push(r); EXPRESSWAY_ROUTE.route = r;   // (both ends are real: the south end runs out at the map's edge, the north end is the tunnel)
+  // the river (branch 1, bent away from the tunnel portal: terrain.js BEND) crosses the expressway on a bridge: 60 m level span + 32 m ramps, 38 m wide so the slip lanes beside the carriageways stay on the deck
+  for (let a = 800, [px, pz] = branchPoint(1, a); a < 1100; a += 0.5) { const [qx, qz] = branchPoint(1, a + 0.5); if ((px - E.pts[0][0]) * (qx - E.pts[0][0]) <= 0) { BRIDGES.push({ kind: 'road', routeId: 'expressway', label: 'EXPRESSWAY RIVER BRIDGE', x: E.pts[0][0], z: pz, dirx: 0, dirz: 1, length: 124, width: 38, h: 4.6 }); break; } [px, pz] = [qx, qz]; }
   // the branch: ring A (the road round the island that every district hangs off, joined to City 1's perimeter) -> west over the land, south of the lake -> a long curve that runs into the expressway's outer lane, heading north
   const rings = [...ringPts('ringA'), ...NETWORK.routes.filter((q) => /^perimeter/.test(q.id ?? ''))], hook = nearestOn(rings, -300, 20), from = hook && [hook.x, hook.z];
   if (from) {

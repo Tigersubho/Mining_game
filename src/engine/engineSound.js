@@ -11,15 +11,16 @@
  *     crackles when you lift off at high revs.
  * `stepEngine` is the pure model (tested); `createEngineSound` plays it.
  */
-// gearTop: km/h at `peak` rpm in each gear; fpr = firings per revolution; lp0/lp1/lpLoad = the body's lowpass (Hz + per rpm + under load); sub = sine at the firing rate; lope = idle unevenness; knock = diesel clatter; vol = loudness
-const P_ = (o) => ({ warmWithin: 90, sub: 0.5, lope: 0.3, knock: 0, vol: 0.5, saw: 1, ...o });
+// gearTop: km/h at `peak` rpm in each gear; fpr = firings per revolution; hp = highpass (Hz: cuts the bass of small engines); lp0/lp1/lpLoad = the body's lowpass (Hz + per rpm + under load);
+// sub = sine at the firing rate; lope / lopeHz = slow idle unevenness (depth, Hz); knock / knockHz = clatter pulsing at the firing rate; rev = how fast the revs climb; vol = loudness
+const P_ = (o) => ({ warmWithin: 90, sub: 0, lope: 0.1, lopeHz: 2.5, knock: 0, knockHz: 1500, hp: 0, rev: 1, vol: 0.5, saw: 1, intake: 0.1, exh: 0.15, ...o });
 export const PROFILES = {
-  v8: P_({ idle: 650, coldIdle: 1000, redline: 3900, peak: 3500, gearTop: [14, 25, 38, 55], fpr: 4, lp0: 110, lp1: 0.15, lpLoad: 260, sub: 0.9, lope: 0.4, knock: 0.35, vol: 0.62, intake: 0.12, exh: 0.3 }),      // GMC Sierra, Pickup truck: heavy, deep
-  diesel: P_({ idle: 600, coldIdle: 900, redline: 3000, peak: 2700, gearTop: [8, 16, 28, 45], fpr: 3, lp0: 90, lp1: 0.13, lpLoad: 220, sub: 1, lope: 0.45, knock: 0.5, vol: 0.64, intake: 0.1, exh: 0.3 }),      // Mining truck, Site truck, tractor: slow, big, clattery
-  car: P_({ idle: 850, coldIdle: 1300, redline: 6200, peak: 5500, gearTop: [8, 14, 22, 32], fpr: 2, lp0: 260, lp1: 0.28, lpLoad: 600, sub: 0.35, lope: 0.12, vol: 0.4, intake: 0.12, exh: 0.18 }),             // saloon cars and the jeep
-  bike: P_({ idle: 1400, coldIdle: 2000, redline: 9000, peak: 8000, gearTop: [10, 20, 32, 50], fpr: 2, lp0: 450, lp1: 0.3, lpLoad: 900, sub: 0.15, lope: 0.2, vol: 0.34, intake: 0.1, exh: 0.2, saw: 1.4 }),     // light and revvy
-  tuktuk: P_({ idle: 1100, coldIdle: 1600, redline: 4800, peak: 4200, gearTop: [12, 24, 42], fpr: 1, lp0: 380, lp1: 0.4, lpLoad: 500, sub: 0.2, lope: 0.45, vol: 0.34, intake: 0.08, exh: 0.22, saw: 1.4 }),     // a rattly two-stroke put-put
-  boat: P_({ idle: 900, coldIdle: 1300, redline: 5200, peak: 4500, gearTop: [25, 90], fpr: 1.5, lp0: 200, lp1: 0.22, lpLoad: 400, sub: 0.5, lope: 0.3, vol: 0.45, intake: 0.05, exh: 0.3 }),                // an outboard (the hull slosh is vehicleSound.js)
+  v8: P_({ idle: 650, coldIdle: 1000, redline: 3900, peak: 3500, gearTop: [14, 25, 38, 55], fpr: 4, lp0: 230, lp1: 0.18, lpLoad: 300, sub: 0.55, lope: 0.5, lopeHz: 2.6, knock: 0.12, vol: 0.65, exh: 0.3 }),   // GMC Sierra, Pickup truck: deep V8 rumble, strong sub-bass, slow lope
+  diesel: P_({ idle: 650, coldIdle: 900, redline: 3000, peak: 2700, gearTop: [8, 16, 28, 45], fpr: 3, hp: 90, lp0: 700, lp1: 0.35, lpLoad: 600, sub: 0.1, lope: 0.35, lopeHz: 4.5, knock: 2.2, knockHz: 2300, vol: 0.55, exh: 0.15 }),   // Mining truck, Site truck, tractor: bright clatter over a lower thrum
+  car: P_({ idle: 850, coldIdle: 1300, redline: 6200, peak: 5500, gearTop: [8, 14, 22, 32], fpr: 2, hp: 70, lp0: 500, lp1: 0.45, lpLoad: 800, sub: 0.15, lope: 0.04, lopeHz: 1, vol: 0.38, exh: 0.1 }),   // inline-4 saloons and the jeep: smooth, mid
+  bike: P_({ idle: 2200, coldIdle: 2800, redline: 9500, peak: 8500, gearTop: [10, 20, 32, 50], fpr: 2, hp: 250, lp0: 1300, lp1: 0.5, lpLoad: 1200, lope: 0.03, rev: 2, saw: 1.5, vol: 0.3, exh: 0.02 }),   // high, buzzy, quick revs
+  tuktuk: P_({ idle: 1100, coldIdle: 1500, redline: 4200, peak: 3600, gearTop: [12, 24, 42], fpr: 1, hp: 380, lp0: 2200, lp1: 0.2, lpLoad: 600, lope: 0.9, lopeHz: 7, knock: 0.6, knockHz: 1800, saw: 1.6, vol: 0.3, exh: 0.02, intake: 0.05 }),   // single cylinder putt-putt: 18-60 Hz pops, thin and tinny, no bass
+  boat: P_({ idle: 900, coldIdle: 1300, redline: 5200, peak: 4500, gearTop: [25, 90], fpr: 1.5, hp: 130, lp0: 800, lp1: 0.12, lpLoad: 300, sub: 0, lope: 0.6, lopeHz: 5.5, knock: 1.2, knockHz: 700, vol: 0.45, exh: 0.2 }),   // an outboard burble (the hull slosh is vehicleSound.js)
 };
 export const KIND_PROFILE = { gmc: 'v8', ptruck: 'v8', pickup: 'diesel', sitetruck: 'diesel', tractor: 'diesel', car: 'car', police: 'car', taxi: 'car', jeep: 'car', bike: 'bike', tuktuk: 'tuktuk', boat: 'boat' };
 export const ENGINE = PROFILES.v8;
@@ -80,7 +81,7 @@ export function stepEngine(S, dt, kmh = 0, throttle = 0) {
   let target = Math.max(idle, geared, stall);
   if (S.shiftT > 0) target = Math.min(target, idle + (geared - idle) * 0.35 + 250);      // the torque is cut for a moment: the revs dip, then pick up
   const up = target > S.rpm;
-  S.rpm = clamp(damp(S.rpm, target, up ? (S.shiftT > 0 ? 6 : 7) : 3.2, dt), idle * 0.9, P.redline);
+  S.rpm = clamp(damp(S.rpm, target, up ? (S.shiftT > 0 ? 6 : 7) * P.rev : 3.2, dt), idle * 0.9, P.redline);
   S.load = clamp(thr * (S.shiftT > 0 ? 0.3 : 1) * (0.55 + 0.45 * Math.min(1, speed / 6)), 0, 1);
   if (prevThr > 0.5 && throttle < 0.12 && S.rpm > 2400 * k) { S.event = 'pop'; }                // lifting off at high revs: the exhaust crackles
   return S;
@@ -99,17 +100,18 @@ export function createEngineSound(ctx, dest, noise, P = ENGINE) {
 
   function build() {
     const out = g(0); out.connect(dest);
-    const body = g(1), lp = filt('lowpass', 600, 0.9); lp.connect(body); body.connect(out);
+    const body = g(1), lp = filt('lowpass', 600, 0.9), hp = filt('highpass', P.hp || 10, 0.7); lp.connect(hp); hp.connect(body); body.connect(out);
     const am = g(0.7), amLfo = osc('sine', 20), amDepth = g(0.3); amLfo.connect(amDepth); amDepth.connect(am.gain); am.connect(lp);    // the uneven, lumpy firing
+    const loLfo = osc('sine', P.lopeHz), loDepth = g(P.lope * 0.5); loLfo.connect(loDepth); loDepth.connect(am.gain);                        // the slow lope: the engine surges unevenly
     const a = osc('sawtooth', 47), ga = g(0.5 * P.saw), b = osc('sawtooth', 47.6), gb = g(0.4 * P.saw), c = osc('sine', 47), gc = g(0.7), d2 = osc('square', 94), gd = g(0.06);   // c: the sub-bass sine at the firing rate
     a.connect(ga); ga.connect(am); b.connect(gb); gb.connect(am); c.connect(gc); gc.connect(am); d2.connect(gd); gd.connect(am);
     const wob = osc('sine', 6.5), wobAmt = g(14); wob.connect(wobAmt); for (const o of [a, b, c, d2]) wobAmt.connect(o.detune);              // a slow waver at idle (cents)
     const n1 = src(), inBp = filt('bandpass', 900, 0.8), inG = g(0); n1.connect(inBp); inBp.connect(inG); inG.connect(out);                  // the intake
     const n2 = src(), exLp = filt('lowpass', 500, 0.6), exG = g(0); n2.connect(exLp); exLp.connect(exG); exG.connect(out);                  // the exhaust
-    const n4 = src(), knBp = filt('bandpass', 1500, 1.2), knAm = g(0), knLfo = osc('square', 20), knDepth = g(0); n4.connect(knBp); knBp.connect(knAm); knAm.connect(out); knLfo.connect(knDepth); knDepth.connect(knAm.gain);   // diesel knock: clatter pulsing at the firing rate
+    const n4 = src(), knBp = filt('bandpass', P.knockHz, 1.2), knAm = g(0), knLfo = osc('square', 20), knDepth = g(0); n4.connect(knBp); knBp.connect(knAm); knAm.connect(out); knLfo.connect(knDepth); knDepth.connect(knAm.gain);   // diesel knock: clatter pulsing at the firing rate
     const n3 = src(), stBp = filt('bandpass', 1100, 5), stG = g(0), st = osc('sawtooth', 300), stF = filt('bandpass', 700, 3), stOsc = g(0);   // the starter motor
     n3.connect(stBp); stBp.connect(stG); stG.connect(out); st.connect(stF); stF.connect(stOsc); stOsc.connect(out);
-    N = { out, body, lp, am, amLfo, amDepth, a, b, c, d2, ga, gb, gc, gd, wob, wobAmt, inBp, inG, exLp, exG, stBp, stG, st, stF, stOsc, knAm, knLfo, knDepth, nodes: [a, b, c, d2, amLfo, wob, n1, n2, n3, n4, knLfo, st] };
+    N = { out, body, lp, hp, loLfo, loDepth, am, amLfo, amDepth, a, b, c, d2, ga, gb, gc, gd, wob, wobAmt, inBp, inG, exLp, exG, stBp, stG, st, stF, stOsc, knAm, knLfo, knDepth, nodes: [a, b, c, d2, amLfo, loLfo, wob, n1, n2, n3, n4, knLfo, st] };
   }
   function teardown() { if (!N) return; for (const n of N.nodes) { try { n.stop(); } catch { /* stopped */ } } try { N.out.disconnect(); } catch { /* gone */ } N = null; }
   const to = (p, v, k = 0.05) => p.setTargetAtTime(v, ctx.currentTime, k);
@@ -138,7 +140,7 @@ export function createEngineSound(ctx, dest, noise, P = ENGINE) {
       to(N.knLfo.frequency, f, 0.03); { const k = S.phase === 'run' ? P.knock * (0.12 + 0.25 * load) : 0; to(N.knAm.gain, k, 0.1); to(N.knDepth.gain, k * 0.9, 0.1); } to(N.gd.gain, 0.03 + 0.1 * load, 0.1);
       to(N.body.gain, cranking ? 0.5 : 0.8 + 0.7 * load + rpm / 9000, 0.05);
       to(N.inBp.frequency, 600 + rpm * 0.35 / (P.peak / 5000), 0.06); to(N.inG.gain, (S.phase === 'run' ? 0.015 + P.intake * 2 * thr * Math.min(1, rpm / 3200) : 0.01), 0.06);
-      to(N.exLp.frequency, 380 + rpm * 0.1 + load * 500, 0.1); to(N.exG.gain, 0.05 + P.exh * 0.7 * load + rpm / 40000, 0.08);
+      to(N.exLp.frequency, 380 + rpm * 0.1 + load * 500, 0.1); to(N.exG.gain, P.exh * (0.3 + 0.8 * load) + rpm / 40000, 0.08);
       // the starter: a whirr with the pinion's whine, only while cranking
       const crankRpm = cranking ? S.rpm : 0; to(N.stG.gain, cranking ? 0.07 : 0, 0.04); to(N.stBp.frequency, 900 + crankRpm * 1.7, 0.05);
       to(N.stOsc.gain, cranking ? 0.028 : 0, 0.04); to(N.st.frequency, 150 + crankRpm * 0.9, 0.04); to(N.stF.frequency, 500 + crankRpm * 3, 0.05);

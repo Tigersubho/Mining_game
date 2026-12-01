@@ -1,0 +1,200 @@
+{
+ "engines": {
+  "v8": {
+   "idle": {
+    "f0": 24.5,
+    "f0Strength": 0.94,
+    "centroid": 60,
+    "low120": 0.9411,
+    "rhythmHz": 23.8
+   },
+   "rev": {
+    "f0": 84.4,
+    "f0Strength": 0.97,
+    "centroid": 234,
+    "low120": 0.0142,
+    "rhythmHz": 41.7
+   }
+  },
+  "diesel": {
+   "idle": {
+    "f0": 17.8,
+    "f0Strength": 0.74,
+    "centroid": 255,
+    "low120": 0.4793,
+    "rhythmHz": 17.9
+   },
+   "rev": {
+    "f0": 52.5,
+    "f0Strength": 0.92,
+    "centroid": 245,
+    "low120": 0.7579,
+    "rhythmHz": 26.3
+   }
+  },
+  "car": {
+   "idle": {
+    "f0": 32,
+    "f0Strength": 0.8,
+    "centroid": 165,
+    "low120": 0.5946,
+    "rhythmHz": 16.1
+   },
+   "rev": {
+    "f0": 126.5,
+    "f0Strength": 0.95,
+    "centroid": 257,
+    "low120": 0.0918,
+    "rhythmHz": 62.5
+   }
+  },
+  "bike": {
+   "idle": {
+    "f0": 78.4,
+    "f0Strength": 0.91,
+    "centroid": 550,
+    "low120": 0.0208,
+    "rhythmHz": 38.5
+   },
+   "rev": {
+    "f0": 112.3,
+    "f0Strength": 0.94,
+    "centroid": 610,
+    "low120": 0.0024,
+    "rhythmHz": 55.6
+   }
+  },
+  "tuktuk": {
+   "idle": {
+    "f0": 20,
+    "f0Strength": 0.07,
+    "centroid": 744,
+    "low120": 0.0091,
+    "rhythmHz": 10
+   },
+   "rev": {
+    "f0": 50.7,
+    "f0Strength": 0.71,
+    "centroid": 811,
+    "low120": 0.0096,
+    "rhythmHz": 50
+   }
+  },
+  "boat": {
+   "idle": {
+    "f0": 12.5,
+    "f0Strength": 0.57,
+    "centroid": 265,
+    "low120": 0.2388,
+    "rhythmHz": 12.5
+   },
+   "rev": {
+    "f0": 82.9,
+    "f0Strength": 0.89,
+    "centroid": 339,
+    "low120": 0.2873,
+    "rhythmHz": 41.7
+   }
+  }
+ },
+ "air": {
+  "heli": {
+   "cruise": {
+    "f0": 363.6,
+    "f0Strength": 0.55,
+    "centroid": 991,
+    "low120": 0.4088,
+    "rhythmHz": 35.7
+   }
+  },
+  "cargoheli": {
+   "cruise": {
+    "f0": 400,
+    "f0Strength": 0.84,
+    "centroid": 49,
+    "low120": 0.9717,
+    "rhythmHz": 7
+   }
+  },
+  "plane2": {
+   "cruise": {
+    "f0": 30.4,
+    "f0Strength": 0.96,
+    "centroid": 126,
+    "low120": 0.7748,
+    "rhythmHz": 15.2
+   }
+  },
+  "plane6": {
+   "cruise": {
+    "f0": 14.5,
+    "f0Strength": 0.93,
+    "centroid": 153,
+    "low120": 0.6706,
+    "rhythmHz": 7.2
+   }
+  },
+  "drone": {
+   "cruise": {
+    "f0": 144.8,
+    "f0Strength": 0.8,
+    "centroid": 911,
+    "low120": 0,
+    "rhythmHz": 6
+   }
+  },
+  "hull": {
+   "cruise": {
+    "f0": 400,
+    "f0Strength": 0.24,
+    "centroid": 277,
+    "low120": 0.5628,
+    "rhythmHz": 50
+   }
+  }
+ },
+ "steps": {
+  "grass": {
+   "centroid": 3926,
+   "low200": 0
+  },
+  "stone": {
+   "centroid": 731,
+   "low200": 0.0735
+  },
+  "sand": {
+   "centroid": 3977,
+   "low200": 0
+  },
+  "gravel": {
+   "centroid": 6019,
+   "low200": 0.0002
+  },
+  "dirt": {
+   "centroid": 111,
+   "low200": 0.9236
+  },
+  "wood": {
+   "centroid": 180,
+   "low200": 0.8782
+  },
+  "water": {
+   "centroid": 1511,
+   "low200": 0.0105
+  }
+ },
+ "kinds": {
+  "gmc": "v8",
+  "ptruck": "v8",
+  "pickup": "diesel",
+  "sitetruck": "diesel",
+  "tractor": "diesel",
+  "car": "car",
+  "police": "car",
+  "taxi": "car",
+  "jeep": "car",
+  "bike": "bike",
+  "tuktuk": "tuktuk",
+  "boat": "boat"
+ }
+}

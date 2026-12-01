@@ -11,14 +11,17 @@ const TORSO_X = 0.18;                                    // the shirt faces furt
 const SHAFT_Y = 0.3;                                     // trousers below this height are boot shafts (miner, army)
 const CAMO = [0x2f3a1e, 0x6b5a36, 0x8a8f5a, 0x1f2a14];
 
-/** the rigged models: bone and clip names, and which of their materials the outfits recolour (the rest, skin / hair / eyes, stay). Both are Quaternius, CC0 (CREDITS.md). */
+/** every Polyfork character (CC BY 4.0) shares one Mixamo rig and clip set: its own vertex-coloured clothes (no outfit recolouring, no merge), landmarks (m) set by hand; `hide` = the hand props the game replaces with its pickaxe / instruments */
+const POLYFORK = { own: true, hide: ['attach-righthand-mesh', 'attach-lefthand-mesh'], bones: { chest: 'Spine2', hand: 'RightHand' }, names: { abd: 'Spine', uaR: 'RightArm', laR: 'RightForeArm', uaL: 'LeftArm', laL: 'LeftForeArm', ulL: 'LeftUpLeg', llL: 'LeftLeg', ulR: 'RightUpLeg', llR: 'RightLeg' }, clips: { idle: 'Idle', walk: 'Walk', run: 'Run' }, kind: {}, grip: 0,
+  size: { top: 1.75, hw: 0.1, cx: 0, cz: 0, eyeY: 1.65, front: 0.1, pantsTop: 0.95, backZ: -0.12, torsoX: 0 } };
+
+/** the rigged models: bone and clip names, and which of their materials the outfits recolour (the rest, skin / hair / eyes, stay). Polyfork, CC BY 4.0 (CREDITS.md). */
 export const MODELS = {
-  hero_f: { bones: { chest: 'Chest', hand: 'WristR' }, clips: { idle: 'Idle', walk: 'Walk', run: 'Run' }, kind: { LightBlue: 'pants', White: 'sole', Red_Dark: 'shoe', LightBrown: 'shirt' }, grip: -0.05 },
-  // "Man": one body mesh whose Skin also covers the legs, feet and hands (painted as trousers / shoes by region); his shoes are the black 'Eyes' faces near the floor
-  hero_m: { bones: { chest: 'Torso', hand: 'PalmR' }, clips: { idle: 'Man_Idle', walk: 'Man_Walk', run: 'Man_Run' }, kind: { Shirt: 'shirt', Pants: 'pants', Socks: 'sole', Skin: 'body', Eyes: 'dark' }, grip: 0 },
-  // Polyfork "Surveyor" (CC BY 4.0): Mixamo bone names, its own vertex-coloured clothes (no outfit recolouring, no merge: 8 meshes), landmarks (m) set by hand
-  surveyor: { own: true, bones: { chest: 'Spine2', hand: 'RightHand' }, names: { abd: 'Spine', uaR: 'RightArm', laR: 'RightForeArm', uaL: 'LeftArm', laL: 'LeftForeArm', ulL: 'LeftUpLeg', llL: 'LeftLeg', ulR: 'RightUpLeg', llR: 'RightLeg' }, clips: { idle: 'Idle', walk: 'Walk', run: 'Run' }, kind: {}, grip: 0,
-    size: { top: 1.75, hw: 0.1, cx: 0, cz: 0, eyeY: 1.65, front: 0.1, pantsTop: 0.95, backZ: -0.12, torsoX: 0 } },
+  surveyor: POLYFORK,
+  baggage: POLYFORK,
+  engineer: POLYFORK,
+  erector: POLYFORK,
+  sitemanager: POLYFORK,   // RAVI's NPC look, not a skin
 };
 
 /** what each closet outfit looks like on the 3D man: clothes are vertex colours of his one skinned mesh; hats and the tie are small meshes on his bones */
@@ -40,7 +43,7 @@ const hash = (x, y, z) => { let h = (Math.floor(x * 14) * 73856093) ^ (Math.floo
 /** the four skinned meshes of the model (legs, feet, body, head) become ONE (one draw call, one skeleton), non-indexed so every face can have its own colour */
 function mergeBody(model, KIND) {
   const meshes = []; model.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); });
-  if (!meshes.length) throw new Error('hero.glb has no skinned mesh');
+  if (!meshes.length) throw new Error('character glb has no skinned mesh');
   const first = meshes[0], parts = [], geos = []; let at = 0;
   for (const m of meshes) {
     const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
@@ -57,23 +60,23 @@ function mergeBody(model, KIND) {
 }
 
 /**
- * The player's body as a rigged 3D man (Quaternius "Casual Character", CC0: public/models/hero.glb). The same API as LowPolyCharacter:
+ * The player's body as a rigged 3D man (Polyfork models, public/models/*.glb). The same API as LowPolyCharacter:
  * root, setOutfit, setSensorModel, setHeld, setTool (the `tool` field), setEquipped, setScuba, setLamp, swing, swingT, onImpact, update(dt, state).
  * Real clips (AnimationMixer): idle, walk, run, blended by speed. Bone-driven on top of them (rotations about the CHARACTER's axes, like Puppet's arm pivots):
  * the pickaxe swing, the instrument / carry arm, jump, swim, treading water, sitting. Faces +Z, 1.75 m tall, feet at y = 0.
  */
 export class RiggedCharacter {
-  constructor(material, gltf, skin = 'hero_f') {
+  constructor(material, gltf, skin = 'surveyor') {
     const M = this.model_ = MODELS[skin]; this.skin = skin; this.material = material; this.outfit = 'miner';
     this.root = new THREE.Group();
     const model = this.model = clone(gltf.scene); this.root.add(model);
     const own = M.own; let body, parts = [];
-    if (own) model.traverse((o) => { if (o.name === 'attach-righthand-mesh') o.visible = false;   // (his own total station and tripod: the game gives the hand its pickaxe / instruments)
+    if (own) model.traverse((o) => { if (M.hide.includes(o.name)) o.visible = false;   // (hand props: the game gives the hand its pickaxe / instruments)
       if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     else { ({ body, parts } = mergeBody(model, M.kind)); this.body = body; this.parts = parts; body.material = material; }
     const B = this.bones = {};
     for (const [k, n] of Object.entries({ ...M.bones, hips: 'Hips', abd: 'Abdomen', neck: 'Neck', head: 'Head', uaR: 'UpperArmR', laR: 'LowerArmR', uaL: 'UpperArmL', laL: 'LowerArmL', ulL: 'UpperLegL', llL: 'LowerLegL', ulR: 'UpperLegR', llR: 'LowerLegR', ...M.names })) {
-      B[k] = model.getObjectByName(n); if (!B[k]) throw new Error(`hero.glb: bone ${n} missing`);
+      B[k] = model.getObjectByName(n); if (!B[k]) throw new Error(`character glb: bone ${n} missing`);
     }
 
     // scale to HEIGHT with the feet on the ground, centred on the hips (the bind pose, measured on the skinned vertices)
@@ -91,7 +94,7 @@ export class RiggedCharacter {
     else {
     const nf = P.length / 9; this.C = new Float32Array(nf * 3);
     for (let f = 0; f < nf; f++) for (let a = 0; a < 3; a++) this.C[f * 3 + a] = (P[f * 9 + a] + P[f * 9 + 3 + a] + P[f * 9 + 6 + a]) / 3;
-    const hy = B.head.getWorldPosition(new THREE.Vector3()).y, male = skin === 'hero_m';   // (the male's head is no mesh of its own: his skin above the head bone)
+    const hy = B.head.getWorldPosition(new THREE.Vector3()).y, male = false;   // (the male's head is no mesh of its own: his skin above the head bone)
     const box = (pred) => { const b = new THREE.Box3(); for (const p of parts) for (let i = p.start; i < p.start + p.count; i++) if (pred(p, P[i * 3 + 1])) b.expandByPoint(_v.fromArray(P, i * 3)); return b; };
     const skull = box((p, y) => (male ? p.mat === 'Skin' && y > hy : p.head && p.mat === 'Skin')), hair = box((p) => p.mat === 'Hair'), eyes = box((p, y) => (male ? p.mat === 'Eyes' && y > hy : p.mat === 'Eye')), shirt = box((p) => p.kind === 'shirt'), pants = box((p) => p.kind === 'pants');
     this.size = { top: hair.max.y, hw: (skull.max.x - skull.min.x) / 2, cx: (skull.max.x + skull.min.x) / 2, cz: (skull.max.z + skull.min.z) / 2, eyeY: (eyes.min.y + eyes.max.y) / 2, front: skull.max.z, pantsTop: pants.max.y, backZ: shirt.min.z, torsoX: (shirt.max.x + shirt.min.x) / 2 };
@@ -100,7 +103,7 @@ export class RiggedCharacter {
     this.rest = Object.values(B).map((b) => [b, b.quaternion.clone()]);   // (a bone the clips do not move would keep every kick: put them back each frame)
     this.mixer = new THREE.AnimationMixer(model); this.act = {};
     for (const k of ['idle', 'walk', 'run']) { const n = M.clips[k];
-      const clip = gltf.animations.find((c) => c.name === n || c.name.endsWith(`|${n}`)); if (!clip) throw new Error(`hero.glb: clip ${n} missing`);
+      const clip = gltf.animations.find((c) => c.name === n || c.name.endsWith(`|${n}`)); if (!clip) throw new Error(`character glb: clip ${n} missing`);
       this.act[k] = this.mixer.clipAction(clip); this.act[k].play(); this.act[k].setEffectiveWeight(k === 'idle' ? 1 : 0);
     }
     this.w = { idle: 1, walk: 0, run: 0 };

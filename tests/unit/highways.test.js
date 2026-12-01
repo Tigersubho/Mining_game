@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { EXPRESSWAY, HWY4, EXP6 } from '../../src/engine/world/highways.js';
-import { HIGHWAY2, NETWORK, ROUTES, EXPRESSWAY_ROUTE, roadGraph } from '../../src/engine/world/layout.js';
+import { HIGHWAY2, NETWORK, ROUTES, EXPRESSWAY_ROUTE, roadGraph, bridgeDeckY } from '../../src/engine/world/layout.js';
 import { heightAt, waterLevelAt } from '../../src/engine/world/terrain.js';
 
 describe('the divided roads', () => {
@@ -12,7 +12,7 @@ describe('the divided roads', () => {
   });
   it('the expressway is ruler-straight, dead level and on a plain', () => {
     const { pts, h, iT } = EXPRESSWAY; for (const p of pts) expect(Math.abs(p[0] - pts[0][0])).toBeLessThan(1e-6); for (const v of h) expect(v).toBe(h[0]);
-    for (let i = 2; i < iT - 2; i += 7) for (const o of [-28, -14, 0, 14, 28]) expect(Math.abs(heightAt(pts[i][0] + o, pts[i][1]) - h[0]), `${i}/${o}`).toBeLessThan(0.6);
+    for (let i = 2; i < iT - 2; i += 7) for (const o of [-28, -14, 0, 14, 28]) if (bridgeDeckY(pts[i][0], pts[i][1]) === null) expect(Math.abs(heightAt(pts[i][0] + o, pts[i][1]) - h[0]), `${i}/${o}`).toBeLessThan(0.6);
   });
   it('the expressway runs north - south along the west side of the map, never steeper than 4%, and always above the water', () => {
     const { pts, h, n } = EXPRESSWAY; expect(pts[0][1]).toBeLessThan(-1100); expect(pts.at(-1)[1]).toBeGreaterThan(600); for (const p of pts) expect(p[0]).toBeLessThan(-700);
@@ -51,6 +51,6 @@ describe('the junction of the branch road and the expressway', () => {
   });
   it('the land under the slip roads is level with the expressway, and no road is steeper than 8% on them', () => {
     const { entry, exit } = EXPRESSWAY_ROUTE;
-    for (const r of [entry, exit]) for (let i = 0; i + 6 < r.pts.length; i += 3) { const a = r.pts[i], b = r.pts[i + 6]; expect(Math.abs(heightAt(a[0], a[1]) - heightAt(b[0], b[1])) / Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]))).toBeLessThan(0.08); }
+    for (const r of [entry, exit]) for (let i = 0; i + 6 < r.pts.length; i += 3) { const a = r.pts[i], b = r.pts[i + 6]; if (bridgeDeckY(...a) !== null || bridgeDeckY(...b) !== null) continue; expect(Math.abs(heightAt(a[0], a[1]) - heightAt(b[0], b[1])) / Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]))).toBeLessThan(0.08); }
   });
 });

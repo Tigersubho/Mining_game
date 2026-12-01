@@ -7,6 +7,7 @@
  */
 const W = 0xf4f1ea, DARK = 0x20242c, ORG = 0xff7a1a, AX = 86.4;   // AX: the central aisle
 export const ATS_COSTUMES = {
+  atsCaptain: { shirt: 0xf2f2ee, pants: 0x1f2a3a, vest: 0x2a6f9e, boots: 0x15181c, hat: { kind: 'cap', color: 0x1f2a3a }, hold: { kind: 'radio', color: 0x222222 }, hair: 0x2a1d14 },
   atsReception: { shirt: W, pants: DARK, jacket: 0x2f3640, tie: ORG, badge: true, boots: 0x15181c, hair: 0x2a1d14 },
   atsGeo: { shirt: 0xb8a77a, pants: 0x3d4a3a, boots: 0x3a2f20, glasses: true, hair: 0x2b1d14, bag: 0x5a4a30 },
   atsEng: { shirt: 0xe8ecef, pants: 0x2c3340, vest: ORG, boots: 0x222222, glasses: true, hair: 0x1f1610, hat: { kind: 'hard', color: 0xffffff } },
@@ -36,6 +37,8 @@ export const CREW = [
   { key: 'harshit', name: 'HARSHIT', title: 'Executive Assistant to CAT', costume: 'harshit', level: 2, role: 'assistant', desk: 'harshit' },
   // ---- the construction site
   { key: 'operator', name: 'RAVI', title: 'Excavator Operator', costume: 'atsOperator', level: 0, role: 'operator' },
+  // ---- the boat quay beside the spawn: the dredge boat's captain (ore under water; see survey/boatExcavator.js)
+  { key: 'captain', name: 'MARCO', title: 'Dredge Boat Captain', costume: 'atsCaptain', level: 0, role: 'captain' },
 ];
 /** the government's people: the tax officer behind the counter, and the police officer who brings the warning (hidden until needed) */
 export const GOV_CREW = [

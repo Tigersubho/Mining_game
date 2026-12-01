@@ -6,6 +6,7 @@ import { engine } from '../ui/engine';
 import { fmtCoord } from '../ui/format';
 import { SENSORS, SENSOR_IDS, MODES, footprint, canMountOn } from '../engine/survey/sensors';
 import { paintBathyScan, paintEcho } from '../engine/survey/liveBathy';
+import { Radargram, paintGpr, gameTrace } from '../engine/survey/liveGpr';
 import { paintMap, paintProfile, paintScanner, paint25D, legend, paintWorld, layerView } from '../engine/survey/render';
 import { paintOutput, lidarStats, LAYOUT, LIDAR_VIEWS } from '../engine/survey/sensorOutput';
 import { islandImage } from '../ui/islandImage';
@@ -39,6 +40,25 @@ function useRaf(fn, on, every = 0) {
   }, [on, every]);
 }
 
+// ---------------------------------------------------------------- live GPR radargram (any mount while the GPR is fitted)
+function GprLive() {
+  const cv = useRef(null), st = useRef(null), [min, setMin] = useState(false);
+  useRaf((t) => {
+    const S = S_(); if (!S?.geo || !cv.current) return;
+    const g = (st.current ??= { rg: new Radargram(undefined, undefined, SENSORS.gpr.depth), fn: gameTrace(S), S });
+    if (g.S !== S) { g.S = S; g.fn = gameTrace(S); g.rg.reset(); }
+    if (S.collecting) g.rg.feed(S.recent, g.fn);   // distance-triggered: a still carrier adds no traces
+    paintGpr(cv.current, g.rg, t);
+  }, !min, 60);
+  return (
+    <section className="panel gpr-live" aria-label="Live GPR radargram">
+      <h3 className="panel-title">LIVE GPR <small style={{ color: SENSORS.gpr.css }} title={tip('radargram')}>RADARGRAM</small>
+        <button className="live gpr-min" aria-label={min ? 'Show radargram' : 'Minimise radargram'} aria-pressed={min} onClick={() => setMin((v) => !v)}>{min ? '+' : '-'}</button></h3>
+      <canvas ref={cv} width={300} height={190} hidden={min} />
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- HUD: status panel + quick buttons
 export function SurveyStatus() {
   const s = useGame('survey'), [info, setInfo] = useState(false);
@@ -53,7 +73,7 @@ export function SurveyStatus() {
   );
   if (!s?.sensor) return null;   // the sensor panel shows only while an instrument is fitted (U > UNEQUIP takes it off)
   const sd = SENSORS[s.sensor], d = s.drone;
-  return (
+  return (<>
     <section className="panel survey-status">
       <h3 className="panel-title">GEOPHYSICS <small style={{ color: sd.css }} title={tip(s.sensor)}>{sd.short}</small></h3>
       <Row k="INSTRUMENT" v={sd.name} />
@@ -86,7 +106,8 @@ export function SurveyStatus() {
         </div>
       )}
     </section>
-  );
+    {s.sensor === 'gpr' && <GprLive />}
+  </>);
 }
 
 // ---------------------------------------------------------------- HUD: anomaly alert (SAVE LOCATION / CONTINUE SURVEY)
@@ -282,13 +303,13 @@ function OutfitPreview({ kind, skin = 'classic' }) {
   return <canvas ref={ref} className="preview closet-preview" aria-label={`${OUTFITS[kind].name} outfit`} />;
 }
 
-// ---------------------------------------------------------------- the Skin tab: the blocky classic body or the rigged 3D man
+// ---------------------------------------------------------------- the Skin tab: the blocky classic body or a rigged 3D character
 function SkinTab({ close }) {
   const worn = useGame('skin') ?? 'classic', outfit = useGame('outfit') ?? 'miner', [sel, setSel] = useState(worn), [busy, setBusy] = useState(false), k = SKINS[sel];
   const use = async () => { setBusy(true); const got = await engine.current?.setSkin(sel); setBusy(false); if (got === sel) close(); else setSel(got ?? 'classic'); };
   return (
     <div className="sm-body">
-      <ul className="sm-list">
+      <ul className="sm-list" style={{ overflowY: 'auto' }}>
         {SKIN_IDS.map((id) => (
           <li key={id}><button className={`sm-item ${sel === id ? 'on' : ''}`} onClick={() => setSel(id)}><b>{SKINS[id].badge ?? 'BL'}</b><span>{SKINS[id].name}</span>{worn === id && <em>USING</em>}</button></li>
         ))}
@@ -299,7 +320,7 @@ function SkinTab({ close }) {
           <div><h2 style={{ color: '#f2b705' }}>{k.name}</h2><p>{k.blurb}</p></div>
         </div>
         <div className="sm-actions"><button className="btn primary" disabled={worn === sel || busy} onClick={use}>{worn === sel ? 'YOU ARE USING THIS SKIN' : busy ? 'LOADING...' : 'USE THIS SKIN'}</button></div>
-        <p className="fine">The skin changes at once and is remembered the next time you play. Your outfit (CLOSET tab), pickaxe, instruments, scuba gear and headlamp work on both.</p>
+        <p className="fine">The skin changes at once and is remembered the next time you play. Your outfit (CLOSET tab), pickaxe, instruments, scuba gear and headlamp work on every skin (the 3D characters keep their own clothes).</p>
       </div>
     </div>
   );

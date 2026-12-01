@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { placeProp } from './propInstances.js';
-import { ROUTES, HIGHWAY2, bridgeSurface } from './layout.js';
+import { ROUTES, HIGHWAY2, bridgeSurface, bridgeDeckY } from './layout.js';
 import { EXPRESSWAY, HWY4, EXP6 } from './highways.js';
 import { signMesh } from './textures.js';
 import { getRoadMaterial, setRoadAttrs, CELL } from './roadAtlas.js';
@@ -167,7 +167,7 @@ export function buildRoadDress(ctx) {
   const route = (id) => ROUTES.find((r) => r.id === id);
   for (const id of ['highway2-a', 'highway2-b']) { const r = route(id); if (r) divided.push({ spec: HWY4, id, pts: r.pts, yFn: (x, z) => heightAt(x, z) }); }
   { const br = HIGHWAY2.bridge?.b; if (br) { const hl = br.length / 2, a = [br.x - br.dirx * hl, br.z - br.dirz * hl], b = [br.x + br.dirx * hl, br.z + br.dirz * hl]; divided.push({ spec: HWY4, id: 'highway2-bridge', pts: [a, [br.x, br.z], b], yFn: (x, z) => bridgeSurface(br, Math.min(br.length, Math.max(0, (x - br.x) * br.dirx + (z - br.z) * br.dirz + hl))), bridge: true }); } }
-  divided.push({ spec: EXP6, id: 'expressway', pts: E.pts.slice(0, E.iT + 1), yFn: (x, z) => heightAt(x, z), junctions: E.junctions });
+  divided.push({ spec: EXP6, id: 'expressway', pts: E.pts.slice(0, E.iT + 1), yFn: (x, z) => bridgeDeckY(x, z) ?? heightAt(x, z), junctions: E.junctions });
   divided.push({ spec: EXP6, id: 'expressway-tunnel', pts: E.pts.slice(E.iT, E.iEnd + 1), yFn: () => ET.y, tunnel: true });
 
   for (const d of divided) dressDivided(ctx, d, soup, top);

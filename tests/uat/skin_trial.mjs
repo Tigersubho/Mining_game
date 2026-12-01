@@ -1,4 +1,4 @@
-// Polyfork Surveyor skin: idle / walk / run / jump / pickaxe / swing / sit / swim / front. node tests/uat/skin_trial.mjs <output dir>   (needs: npx next build)
+// Polyfork skin trial (argv[3] = skin id, default surveyor): idle / walk / run / jump / pickaxe / swing / sit / swim / front. node tests/uat/skin_trial.mjs <output dir>   (needs: npx next build)
 import { startServer, launch, openGame, waitReady, installHelpers, enter } from './lib.mjs';
 const OUT = process.argv[2], SKIN = process.argv[3] ?? 'surveyor';
 const server = await startServer(3148), browser = await launch(), errors = [];

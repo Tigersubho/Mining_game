@@ -41,16 +41,16 @@ describe('hidden minerals: layers, depth and the 15-minute shift', () => {
     expect(LAYERS).toEqual(['surface', 'cave0', 'cave1', 'water']);
     for (const l of LAYERS) expect(inLayer(l).filter((f) => f.kind === 'deposit').length, l).toBeGreaterThan(2);
   });
-  it('cave deposits are inside their own cave; underwater targets remain within one metre of their local water surface', () => {
+  it('cave deposits are inside their own cave; hand-reach underwater targets remain within one metre of their local water surface (the deeper ones are for the echosounders)', () => {
     for (const f of inLayer('cave0')) expect(caves[0].open(f.x, f.z)).toBe(true);
     for (const f of inLayer('cave1')) expect(caves[1].open(f.x, f.z)).toBe(true);
-    for (const f of inLayer('water')) {
+    for (const f of inLayer('water').filter((q) => q.waterDepth <= 0.68)) {
       expect(heightAt(f.x, f.z)).toBeLessThan(waterLevelAt(f.x, f.z));
       expect(waterLevelAt(f.x, f.z) - heightAt(f.x, f.z) + f.depth).toBeLessThanOrEqual(1);
     }
   });
   it('rock and bed deposits are shallow (a pickaxe reaches them); the surface has both shallow and deep ones', () => {
-    for (const f of [...inLayer('cave0'), ...inLayer('cave1'), ...inLayer('water')]) expect(f.depth).toBeLessThanOrEqual(HAND_DEPTH);
+    for (const f of [...inLayer('cave0'), ...inLayer('cave1'), ...inLayer('water').filter((q) => q.waterDepth <= 0.68)]) expect(f.depth).toBeLessThanOrEqual(HAND_DEPTH);
     const surf = inLayer('surface').filter((f) => f.kind === 'deposit');
     expect(surf.some((f) => f.depth <= HAND_DEPTH)).toBe(true);
     expect(surf.some((f) => f.depth > HAND_DEPTH)).toBe(true);

@@ -80,14 +80,14 @@ export const SENSORS = {
     footprint: { hand: 0, rover: 0, drone: 1.2 }, depth: 0, speed: 1.5, accuracy: 0.95, sensitivity: 0.9, rate: 12, drain: 4.0, product: 'POINT CLOUD / DEM / DSM / DTM', mounts: ['drone'], noAnom: true,
   },
   sbes: {
-    id: 'sbes', name: 'Single-beam Echosounder', short: 'SBES', css: '#4fd0ff', color: 0x4fd0ff, water: true, noAnom: true,
+    id: 'sbes', name: 'Single-beam Echosounder', short: 'SBES', css: '#4fd0ff', color: 0x4fd0ff, water: true,
     channels: [{ id: 'depth', label: 'WATER DEPTH', unit: 'm', mode: 'lin', digits: 2 }], noise: { depth: 0.06 },
     desc: 'One narrow acoustic beam straight down: it times the echo off the bed. Gives a depth profile along the track, nothing between the lines. Cheap, slow, and the bed must be under the transducer: it works only in water, from the survey boat or a submersible UAV.',
     detects: ['Water depth along the track', 'Bed profile of lakes, river channels and pits', 'Hazards: shoals and drop-offs'],
     footprint: { hand: 0, rover: 0, drone: 1.2, boat: 1.6 }, depth: 80, speed: 1.2, accuracy: 0.85, sensitivity: 0.7, rate: 8, drain: 2.5, product: 'DEPTH PROFILE / BATHYMETRY MAP', mounts: ['drone', 'boat'],
   },
   mbes: {
-    id: 'mbes', name: 'Multibeam Echosounder', short: 'MBES', css: '#2f86ff', color: 0x2f86ff, water: true, noAnom: true, multi: true,
+    id: 'mbes', name: 'Multibeam Echosounder', short: 'MBES', css: '#2f86ff', color: 0x2f86ff, water: true, multi: true,
     channels: [{ id: 'depth', label: 'WATER DEPTH', unit: 'm', mode: 'lin', digits: 2 }, { id: 'bs', label: 'BACKSCATTER', unit: 'dB', mode: 'lin', digits: 1 }], noise: { depth: 0.03, bs: 0.8 },
     desc: 'A fan of acoustic beams: one pass maps a swath of bed several times wider than the depth, with depth AND backscatter (hard rock and gravel return strongly, soft mud weakly). Gives a full bathymetric map and bed texture. Only in water: survey boat or submersible UAV.',
     detects: ['Full bathymetric surface (swath)', 'Bed hardness from backscatter', 'Channel cuts, scour holes, submerged ridges'],

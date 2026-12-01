@@ -49,8 +49,9 @@ describe('geology', () => {
     expect(Math.abs(a.K - b.K)).toBeLessThan(1.2);
   });
   it('decoys exist that light up one instrument and not the others', () => {
-    const dyke = geo.features.find((f) => f.type === 'dyke');
-    const ip = geo.measure('ip', dyke.x, dyke.z, 1) - geo.measure('ip', dyke.x + 100, dyke.z, 1);
+    const dyke = geo.features.find((f) => f.type === 'dyke' && !geo.deposits.some((d) => Math.hypot(d.x - f.x, d.z - f.z) < 45));   // (a dyke with no ore body beside it: ore is chargeable, so it would light up IP too)
+    const bg = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => geo.measure('ip', dyke.x + 100 * Math.cos(k * 0.785), dyke.z + 100 * Math.sin(k * 0.785), 1)).sort((p, q) => p - q)[4];   // (the median of a ring of background points: one point can sit on an ore body)
+    const ip = geo.measure('ip', dyke.x, dyke.z, 1) - bg;
     expect(Math.abs(ip)).toBeLessThan(3);
     expect(geo.measure('mag', dyke.x, dyke.z, 1) - geo.measure('mag', dyke.x + dyke.cs * 0 + 60, dyke.z + 60, 1)).toBeGreaterThan(60);
   });

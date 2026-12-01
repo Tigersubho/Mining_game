@@ -1,4 +1,5 @@
-import { surfaceAt, SURFACES } from '../../src/engine/audio/footsteps.js';
+import { SURFACES } from '../../src/engine/audio/footsteps.js';
+import { surfaceAt } from '../../src/engine/audio/surface.js';
 import { describe, it, expect } from 'vitest';
 describe('footstep surfaces', () => {
   it('always names a known surface; wading is water; a raised deck is wood; indoors is stone', () => {

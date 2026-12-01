@@ -15,7 +15,9 @@ const BR = BRANCHES.map((a, i) => ({
   phase: i * 2.1,
 }));
 
-export const meander = (along, i) => 10 * Math.sin(along * 0.022 + BR[i].phase) * smoothstep(30, 90, along);
+// branch 1 bends 70 m to its south side beyond the lake (along 780..1100 m) so it crosses the expressway well clear of the tunnel portal (highways.js); a bridge carries the road (layout.js)
+const BEND = (along, i) => (i === 1 ? 70 * smoothstep(780, 940, along) * (1 - smoothstep(960, 1100, along)) : 0);
+export const meander = (along, i) => 10 * Math.sin(along * 0.022 + BR[i].phase) * smoothstep(30, 90, along) + BEND(along, i);
 
 /** point on the centre line of river branch i, `along` metres from the origin */
 export function branchPoint(i, along, lateral = 0) {
@@ -146,12 +148,13 @@ export const outOfWorld = (x, z, slack = 0) => (x > MAP2_X0 ? Math.max(Math.abs(
 
 export function heightAt(x, z) {
   if (x > MAP2_X0) return map2.height ? map2.height(x, z) : 0;
-  let h = rawHeight(x, z);
+  const h0 = rawHeight(x, z);
+  let h = h0;
   for (const p of PADS) {
     const d = Math.hypot(x - p.x, z - p.z);
     if (d < p.r + p.blend) {
       if (p.h === undefined) p.h = rawHeight(p.x, p.z);
-      h = lerp(h, p.h, 1 - smoothstep(p.r, p.r + p.blend, d));
+      h = lerp(h, p.h, (1 - smoothstep(p.r, p.r + p.blend, d)) * (p.keepWater ? smoothstep(6, 24, riverS(x, z)) : 1));   // (a keepWater pad fades out over the river / lake bed, so levelled ground never dams or cuts it; low-ground ponds are still filled)
     }
   }
   for (const c of CORRIDORS) {                                   // a levelled road bed: flat across the road, a smooth shoulder either side
@@ -165,6 +168,10 @@ export function heightAt(x, z) {
     }
     const d = Math.sqrt(best);
     if (d < c.r + c.blend) h = lerp(h, hs, 1 - smoothstep(c.r, c.r + c.blend, d));
+  }
+  if (h !== h0 && h > BED_Y && x * x + z * z > (ISLAND_R + 6) ** 2) { // a flattened pad or levelled road bed must not dam a river: the river bed carve wins in the channel (it only ever lowers the ground)
+    const k = (1 - smoothstep(-7, -2, riverS(x, z))) * (1 - smoothstep(WORLD_R - 12, WORLD_R + 6, Math.hypot(x, z)));
+    if (k > 0) h = Math.min(h, lerp(h, BED_Y, k));
   }
   for (const t of HILLS) h = hillAt(h, t, x, z);                 // a ridge over a tunnel: always at least `height` metres above the track in the middle
   return h;
