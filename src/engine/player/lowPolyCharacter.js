@@ -41,6 +41,7 @@ export class LowPolyCharacter {
     this.sensor?.removeFromParent();
     const p = this.puppet, sensorInHand = on && !this.held && this.tool === 'sensor' && this.sensor;
     this.held?.removeFromParent(); if (this.held) { p.armR.add(this.held); this.held.position.set(0.02, -0.6, 0.1); this.held.rotation.set(0.35, 0, 0); } // an SHMS instrument / report carried in the right hand
+    this.pick.visible = on && !sensorInHand && !this.held;   // (stowed = out of sight: Q / F bring it to the hand)
     if (on && !sensorInHand && !this.held) { p.armR.add(this.pick); this.pick.position.set(0, -0.57, 0.04); this.pick.rotation.set(0.5, 0, 0); }
     else { p.torso.add(this.pick); this.pick.position.set(0.04, 0.3, -0.2); this.pick.rotation.set(0.1, 0, -0.55); } // stowed on the back
     if (sensorInHand) { p.armR.add(this.sensor); this.sensor.position.set(0, -0.6, 0.02); this.sensor.rotation.set(0.45, 0, 0); }

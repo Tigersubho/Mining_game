@@ -54,3 +54,7 @@ Used as downloaded (skeleton and clips kept). In the game (`src/engine/player/ri
 ## Male player skin (`public/models/hero_m.glb`)
 "Man" (rigged, animated low-poly man: 1.9k triangles, 0.5 MB, clips Man_Idle / Man_Walk / Man_Run and more) by Quaternius, via Poly Pizza, licence CC0 1.0 (public domain). https://poly.pizza/m/HMnuH5geEG (https://quaternius.com)
 Used as downloaded. In the game (`src/engine/player/riggedCharacter.js`, the `hero_m` entry of MODELS) its six primitives are merged into one skinned mesh, its bare legs and feet are painted as trousers and shoes per outfit, and the hats and tie are added in code. No attribution required, credited anyway.
+
+## Surveyor player skin (`public/models/surveyor.glb`)
+"Surveyor" by Polyfork (https://polyfork.dev/asset/surveyor-82e5c7), licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Credit line: "Surveyor by Polyfork (https://polyfork.dev/asset/surveyor-82e5c7), CC BY 4.0". Downloaded from https://polyfork.dev/cdn/surveyor-82e5c7.glb (Mixamo bone names, clips Idle / Walk / Run, its own vertex-coloured clothes).
+Used as downloaded; the game scales it to 1.75 m (the `surveyor` entry of MODELS in `src/engine/player/riggedCharacter.js`). Outfit choices do not recolour it.

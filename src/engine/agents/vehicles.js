@@ -20,6 +20,7 @@ function pose(v) {
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, h: Math.atan2(a.x - b.x, a.z - b.z) };
 }
 
+const ROAD_CARS = ['car', 'police', 'taxi', 'gmc', 'pickup', 'jeep', 'ptruck', 'sitetruck'];
 const PARK_TIME = 8; // seconds a car you left stays where you parked it before driving back to its route
 const angleDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 
@@ -104,11 +105,15 @@ const ground = (x, z, hint) => { const y = col.surfaceY(x, z, hint + 2.5); retur
     v.pitch = damp(v.pitch, -(s.pitch + clamp(slope, -0.3, 0.3)), 8, dt);
     return blocked;
   }
+  /** speed-up while the player drives: boats +50 %, city cars +50 %, the player's own GMC +40 %; the player's other own vehicles, bikes, tractors, aircraft and the survey rover keep their specs */
+  const driveMul = (v) => (v.mode !== 'driven' ? 1 : v.spec.boat ? 1.5 : v.personal ? (v.kind === 'gmc' ? 1.4 : 1) : ROAD_CARS.includes(v.kind) ? 1.5 : 1);
   function drive(v, ctl, dt) {
     v.lastCtl = ctl;                                                         // (the engine sound follows the pedal)
     if (v.spec?.plane) return flyPlane(v, ctl, dt);
     if (v.spec?.flies) return fly(v, ctl, dt);
-    const sp = v.spec, s = stepDrive({ v: v.speed, h: v.h, boost: v.boost }, sp, ctl, dt);
+    let sp = v.spec; const m = driveMul(v);
+    if (m !== 1) { if (v.dMul !== m) { v.dMul = m; v.dSpec = { ...sp, top: sp.top * m, boost: sp.boost * m }; } sp = v.dSpec; }   // (cached: no object per frame)
+    const s = stepDrive({ v: v.speed, h: v.h, boost: v.boost }, sp, ctl, dt);
     let move = s.v * dt, blocked = false;
     const fx = Math.sin(s.h), fz = Math.cos(s.h);
     if (Math.abs(move) > 1e-4) {

@@ -1,5 +1,6 @@
 /**
- * The engine of the player's GMC pickup truck: a big V8 petrol engine with an automatic gearbox, made in the browser (Web Audio, no sound files).
+ * The ground-vehicle engines (trucks, cars, bike, tuk-tuk, tractor, boat): one engine model with an automatic gearbox, made in the browser (Web Audio, no sound files).
+ * PROFILES says how each kind sounds: the GMC / site trucks are a heavy low V8 diesel, the bike and tuk-tuk a light revvy single / twin.
  *
  *   - a COLD START: the starter motor whirs and the engine chugs over unevenly, catches with a few stumbling firings, flares, then idles high
  *     (about 1200 rpm) and settles to a lumpy 700 rpm idle as it warms (about 15 s). Started again within a minute and a half it is a warm start:
@@ -10,26 +11,38 @@
  *     crackles when you lift off at high revs.
  * `stepEngine` is the pure model (tested); `createEngineSound` plays it.
  */
-export const ENGINE = { idle: 700, coldIdle: 1250, redline: 5200, gearTop: [14, 25, 38, 55], warmWithin: 90 };   // gearTop: km/h at about 5000 rpm in each gear (the game's trucks are slow: 32-37 km/h)
+// gearTop: km/h at `peak` rpm in each gear; fpr = firings per revolution; lp0/lp1/lpLoad = the body's lowpass (Hz + per rpm + under load); sub = sine at the firing rate; lope = idle unevenness; knock = diesel clatter; vol = loudness
+const P_ = (o) => ({ warmWithin: 90, sub: 0.5, lope: 0.3, knock: 0, vol: 0.5, saw: 1, ...o });
+export const PROFILES = {
+  v8: P_({ idle: 650, coldIdle: 1000, redline: 3900, peak: 3500, gearTop: [14, 25, 38, 55], fpr: 4, lp0: 110, lp1: 0.15, lpLoad: 260, sub: 0.9, lope: 0.4, knock: 0.35, vol: 0.62, intake: 0.12, exh: 0.3 }),      // GMC Sierra, Pickup truck: heavy, deep
+  diesel: P_({ idle: 600, coldIdle: 900, redline: 3000, peak: 2700, gearTop: [8, 16, 28, 45], fpr: 3, lp0: 90, lp1: 0.13, lpLoad: 220, sub: 1, lope: 0.45, knock: 0.5, vol: 0.64, intake: 0.1, exh: 0.3 }),      // Mining truck, Site truck, tractor: slow, big, clattery
+  car: P_({ idle: 850, coldIdle: 1300, redline: 6200, peak: 5500, gearTop: [8, 14, 22, 32], fpr: 2, lp0: 260, lp1: 0.28, lpLoad: 600, sub: 0.35, lope: 0.12, vol: 0.4, intake: 0.12, exh: 0.18 }),             // saloon cars and the jeep
+  bike: P_({ idle: 1400, coldIdle: 2000, redline: 9000, peak: 8000, gearTop: [10, 20, 32, 50], fpr: 2, lp0: 450, lp1: 0.3, lpLoad: 900, sub: 0.15, lope: 0.2, vol: 0.34, intake: 0.1, exh: 0.2, saw: 1.4 }),     // light and revvy
+  tuktuk: P_({ idle: 1100, coldIdle: 1600, redline: 4800, peak: 4200, gearTop: [12, 24, 42], fpr: 1, lp0: 380, lp1: 0.4, lpLoad: 500, sub: 0.2, lope: 0.45, vol: 0.34, intake: 0.08, exh: 0.22, saw: 1.4 }),     // a rattly two-stroke put-put
+  boat: P_({ idle: 900, coldIdle: 1300, redline: 5200, peak: 4500, gearTop: [25, 90], fpr: 1.5, lp0: 200, lp1: 0.22, lpLoad: 400, sub: 0.5, lope: 0.3, vol: 0.45, intake: 0.05, exh: 0.3 }),                // an outboard (the hull slosh is vehicleSound.js)
+};
+export const KIND_PROFILE = { gmc: 'v8', ptruck: 'v8', pickup: 'diesel', sitetruck: 'diesel', tractor: 'diesel', car: 'car', police: 'car', taxi: 'car', jeep: 'car', bike: 'bike', tuktuk: 'tuktuk', boat: 'boat' };
+export const ENGINE = PROFILES.v8;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-export const newEngine = () => ({ phase: 'off', t: 0, rpm: 0, gear: 1, shiftT: 0, coldT: 0, cold: true, crankDur: 1.7, lastStop: -1e9, clock: 0, throttle: 0, load: 0, popped: false, shifted: 0 });
+export const newEngine = (P = ENGINE) => ({ P, phase: 'off', t: 0, rpm: 0, gear: 1, shiftT: 0, coldT: 0, cold: true, crankDur: 1.7, lastStop: -1e9, clock: 0, throttle: 0, load: 0, popped: false, shifted: 0 });
 
 /** switch the engine on: a cold start unless it was running less than 90 s ago */
 export function startEngine(S) {
-  S.cold = S.clock - S.lastStop > ENGINE.warmWithin; S.phase = 'crank'; S.t = 0; S.rpm = 0; S.gear = 1; S.shiftT = 0; S.coldT = 0; S.crankDur = S.cold ? 1.7 : 0.7; S.popped = false; S.shifted = 0;
+  S.cold = S.clock - S.lastStop > S.P.warmWithin; S.phase = 'crank'; S.t = 0; S.rpm = 0; S.gear = 1; S.shiftT = 0; S.coldT = 0; S.crankDur = S.cold ? 1.7 : 0.7; S.popped = false; S.shifted = 0;
 }
 export function stopEngine(S) { if (S.phase === 'run' || S.phase === 'catch' || S.phase === 'crank') { S.phase = 'stop'; S.t = 0; S.lastStop = S.clock; } }
 
 /** the rpm the wheels ask for in a gear, at a speed (km/h) */
-export const rpmInGear = (kmh, gear) => ENGINE.idle + (Math.abs(kmh) / ENGINE.gearTop[gear - 1]) * (5000 - ENGINE.idle);
+export const rpmInGear = (kmh, gear, P = ENGINE) => P.idle + (Math.abs(kmh) / P.gearTop[gear - 1]) * (P.peak - P.idle);
 
 /**
  * advance the model by dt: `kmh` is the road speed, `throttle` 0..1.
  * Returns S (S.rpm, S.gear, S.load 0..1, S.phase, S.shifted = number of shifts so far; S.event is set to 'up' | 'down' | 'pop' on the step it happens).
  */
 export function stepEngine(S, dt, kmh = 0, throttle = 0) {
+  const P = S.P, k = P.peak / 5000;   // (the model was tuned at a 5000 rpm peak: k scales its rpm thresholds)
   S.clock += dt; S.t += dt; S.event = null;
   const prevThr = S.throttle; S.throttle = damp(S.throttle, throttle, 9, dt);
   if (S.phase === 'off') { S.rpm = 0; return S; }
@@ -40,9 +53,9 @@ export function stepEngine(S, dt, kmh = 0, throttle = 0) {
     return S;
   }
   if (S.phase === 'catch') {                                                                                                   // the first firings: it stumbles, catches, flares and drops
-    const d = S.cold ? 1.5 : 0.8, k = S.t / d;
-    const flare = S.cold ? 1900 : 1500, idle = S.cold ? ENGINE.coldIdle : ENGINE.idle + 120;
-    S.rpm = k < 0.22 ? 230 + k * 1800 + 130 * Math.sin(S.t * 31) * (1 - k * 3) : k < 0.5 ? damp(S.rpm, flare, 11, dt) : damp(S.rpm, idle, 3.2, dt);
+    const d = S.cold ? 1.5 : 0.8, q = S.t / d;
+    const flare = (S.cold ? 1900 : 1500) * k, idle = S.cold ? P.coldIdle : P.idle + 120 * k;
+    S.rpm = q < 0.22 ? 230 + q * 1800 + 130 * Math.sin(S.t * 31) * (1 - q * 3) : q < 0.5 ? damp(S.rpm, flare, 11, dt) : damp(S.rpm, idle, 3.2, dt);
     S.load = 0.35; if (S.t >= d) { S.phase = 'run'; S.t = 0; S.coldT = S.cold ? 0 : 99; }
     return S;
   }
@@ -52,33 +65,33 @@ export function stepEngine(S, dt, kmh = 0, throttle = 0) {
   }
   // running
   S.coldT += dt;
-  const warmth = S.cold ? Math.exp(-S.coldT / 9) : 0, idle = ENGINE.idle + (ENGINE.coldIdle - ENGINE.idle) * warmth * 0.9;
+  const warmth = S.cold ? Math.exp(-S.coldT / 9) : 0, idle = P.idle + (P.coldIdle - P.idle) * warmth * 0.9;
   const speed = Math.abs(kmh), thr = S.throttle;
   S.shiftT = Math.max(0, S.shiftT - dt);
   // the gearbox: up as the revs climb (later under more throttle), down when they sag, kick-down under hard throttle
-  const driveRpm = rpmInGear(speed, S.gear), upAt = 2400 + thr * 2300, lowAt = 1250;
+  const driveRpm = rpmInGear(speed, S.gear, P), upAt = (2400 + thr * 2300) * k, lowAt = 1250 * k, topGear = P.gearTop.length;
   if (S.shiftT <= 0.0001 && speed > 1) {
-    if (S.gear < 4 && driveRpm > upAt) { S.gear++; S.shiftT = 0.42; S.shifted++; S.event = 'up'; }
-    else if (S.gear > 1 && (driveRpm < lowAt || (thr > 0.85 && rpmInGear(speed, S.gear - 1) < 4300 && driveRpm < 3000))) { S.gear--; S.shiftT = 0.3; S.shifted++; S.event = 'down'; }
+    if (S.gear < topGear && driveRpm > upAt) { S.gear++; S.shiftT = 0.42; S.shifted++; S.event = 'up'; }
+    else if (S.gear > 1 && (driveRpm < lowAt || (thr > 0.85 && rpmInGear(speed, S.gear - 1, P) < 4300 * k && driveRpm < 3000 * k))) { S.gear--; S.shiftT = 0.3; S.shifted++; S.event = 'down'; }
   }
   if (speed < 2 && S.gear > 1) S.gear = 1;
-  const geared = rpmInGear(speed, S.gear);
-  const stall = idle + thr * 2600 * (speed < 6 ? 1 - speed / 6 : 0);                    // in neutral / from rest the revs follow the pedal (the torque converter slips)
+  const geared = rpmInGear(speed, S.gear, P);
+  const stall = idle + thr * 2600 * k * (speed < 6 ? 1 - speed / 6 : 0);                    // in neutral / from rest the revs follow the pedal (the torque converter slips)
   let target = Math.max(idle, geared, stall);
   if (S.shiftT > 0) target = Math.min(target, idle + (geared - idle) * 0.35 + 250);      // the torque is cut for a moment: the revs dip, then pick up
   const up = target > S.rpm;
-  S.rpm = clamp(damp(S.rpm, target, up ? (S.shiftT > 0 ? 6 : 7) : 3.2, dt), idle * 0.9, ENGINE.redline);
+  S.rpm = clamp(damp(S.rpm, target, up ? (S.shiftT > 0 ? 6 : 7) : 3.2, dt), idle * 0.9, P.redline);
   S.load = clamp(thr * (S.shiftT > 0 ? 0.3 : 1) * (0.55 + 0.45 * Math.min(1, speed / 6)), 0, 1);
-  if (prevThr > 0.5 && throttle < 0.12 && S.rpm > 2400) { S.event = 'pop'; }                // lifting off at high revs: the exhaust crackles
+  if (prevThr > 0.5 && throttle < 0.12 && S.rpm > 2400 * k) { S.event = 'pop'; }                // lifting off at high revs: the exhaust crackles
   return S;
 }
 
-/** the firing frequency of a four-stroke V8 */
-export const fireHz = (rpm) => (rpm / 60) * 4;
+/** the firing frequency (default: a four-stroke V8, four firings a revolution) */
+export const fireHz = (rpm, fpr = 4) => (rpm / 60) * fpr;
 
 /** the sound: oscillators at the firing frequency, intake and exhaust noise, a starter, and the pops; `dest` is the effects bus, `noise` a noise buffer */
-export function createEngineSound(ctx, dest, noise) {
-  const S = newEngine(); let N = null, popQ = 0;
+export function createEngineSound(ctx, dest, noise, P = ENGINE) {
+  const S = newEngine(P); let N = null, popQ = 0;
   const g = (v = 0) => { const n = ctx.createGain(); n.gain.value = v; return n; };
   const osc = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
   const src = () => { const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.start(Math.random() * 0.5); return s; };
@@ -88,14 +101,15 @@ export function createEngineSound(ctx, dest, noise) {
     const out = g(0); out.connect(dest);
     const body = g(1), lp = filt('lowpass', 600, 0.9); lp.connect(body); body.connect(out);
     const am = g(0.7), amLfo = osc('sine', 20), amDepth = g(0.3); amLfo.connect(amDepth); amDepth.connect(am.gain); am.connect(lp);    // the uneven, lumpy firing
-    const a = osc('sawtooth', 47), ga = g(0.5), b = osc('sawtooth', 47.6), gb = g(0.4), c = osc('triangle', 23), gc = g(0.7), d2 = osc('square', 94), gd = g(0.06);
+    const a = osc('sawtooth', 47), ga = g(0.5 * P.saw), b = osc('sawtooth', 47.6), gb = g(0.4 * P.saw), c = osc('sine', 47), gc = g(0.7), d2 = osc('square', 94), gd = g(0.06);   // c: the sub-bass sine at the firing rate
     a.connect(ga); ga.connect(am); b.connect(gb); gb.connect(am); c.connect(gc); gc.connect(am); d2.connect(gd); gd.connect(am);
     const wob = osc('sine', 6.5), wobAmt = g(14); wob.connect(wobAmt); for (const o of [a, b, c, d2]) wobAmt.connect(o.detune);              // a slow waver at idle (cents)
     const n1 = src(), inBp = filt('bandpass', 900, 0.8), inG = g(0); n1.connect(inBp); inBp.connect(inG); inG.connect(out);                  // the intake
     const n2 = src(), exLp = filt('lowpass', 500, 0.6), exG = g(0); n2.connect(exLp); exLp.connect(exG); exG.connect(out);                  // the exhaust
+    const n4 = src(), knBp = filt('bandpass', 1500, 1.2), knAm = g(0), knLfo = osc('square', 20), knDepth = g(0); n4.connect(knBp); knBp.connect(knAm); knAm.connect(out); knLfo.connect(knDepth); knDepth.connect(knAm.gain);   // diesel knock: clatter pulsing at the firing rate
     const n3 = src(), stBp = filt('bandpass', 1100, 5), stG = g(0), st = osc('sawtooth', 300), stF = filt('bandpass', 700, 3), stOsc = g(0);   // the starter motor
     n3.connect(stBp); stBp.connect(stG); stG.connect(out); st.connect(stF); stF.connect(stOsc); stOsc.connect(out);
-    N = { out, body, lp, am, amLfo, amDepth, a, b, c, d2, ga, gb, gc, gd, wob, wobAmt, inBp, inG, exLp, exG, stBp, stG, st, stF, stOsc, nodes: [a, b, c, d2, amLfo, wob, n1, n2, n3, st] };
+    N = { out, body, lp, am, amLfo, amDepth, a, b, c, d2, ga, gb, gc, gd, wob, wobAmt, inBp, inG, exLp, exG, stBp, stG, st, stF, stOsc, knAm, knLfo, knDepth, nodes: [a, b, c, d2, amLfo, wob, n1, n2, n3, n4, knLfo, st] };
   }
   function teardown() { if (!N) return; for (const n of N.nodes) { try { n.stop(); } catch { /* stopped */ } } try { N.out.disconnect(); } catch { /* gone */ } N = null; }
   const to = (p, v, k = 0.05) => p.setTargetAtTime(v, ctx.currentTime, k);
@@ -113,22 +127,23 @@ export function createEngineSound(ctx, dest, noise) {
       stepEngine(S, dt, kmh, throttle);
       if (!N) return;
       if (S.phase === 'off') { teardown(); return; }
-      const rpm = Math.max(S.rpm, 1), f = fireHz(rpm), thr = S.throttle, load = S.load, idleness = clamp(1 - (rpm - 600) / 1800, 0, 1);
+      const rpm = Math.max(S.rpm, 1), f = fireHz(rpm, P.fpr), thr = S.throttle, load = S.load, idleness = clamp(1 - (rpm - 600) / 1800, 0, 1);
       const cranking = S.phase === 'crank';
       for (const o of [N.a, N.b]) to(o.frequency, f * (o === N.b ? 1.011 : 1), 0.02);
-      to(N.c.frequency, f / 2, 0.02); to(N.d2.frequency, f * 2, 0.02);
-      to(N.amLfo.frequency, f / 2, 0.03); to(N.amDepth.gain, 0.12 + 0.3 * idleness + (cranking ? 0.25 : 0), 0.1);                                // the lope: strong at idle, smooth at speed
+      to(N.c.frequency, f, 0.02); to(N.d2.frequency, f * 2, 0.02);
+      to(N.amLfo.frequency, f / 2, 0.03); to(N.amDepth.gain, 0.12 + P.lope * idleness + (cranking ? 0.25 : 0), 0.1);                                // the lope: strong at idle, smooth at speed
       to(N.wobAmt.gain, 4 + 18 * idleness + (S.phase === 'catch' ? 20 : 0), 0.2);
-      to(N.lp.frequency, 190 + rpm * 0.42 + load * 700 + thr * 300, 0.05);
-      to(N.gc.gain, 0.45 + 0.45 * idleness, 0.1); to(N.gd.gain, 0.03 + 0.1 * load, 0.1);
+      to(N.lp.frequency, P.lp0 + rpm * P.lp1 + load * P.lpLoad + thr * 300, 0.05);
+      to(N.gc.gain, P.sub * (0.5 + 0.5 * idleness), 0.1);
+      to(N.knLfo.frequency, f, 0.03); { const k = S.phase === 'run' ? P.knock * (0.12 + 0.25 * load) : 0; to(N.knAm.gain, k, 0.1); to(N.knDepth.gain, k * 0.9, 0.1); } to(N.gd.gain, 0.03 + 0.1 * load, 0.1);
       to(N.body.gain, cranking ? 0.5 : 0.8 + 0.7 * load + rpm / 9000, 0.05);
-      to(N.inBp.frequency, 600 + rpm * 0.35, 0.06); to(N.inG.gain, (S.phase === 'run' ? 0.015 + 0.22 * thr * Math.min(1, rpm / 3200) : 0.01), 0.06);
-      to(N.exLp.frequency, 380 + rpm * 0.1 + load * 500, 0.1); to(N.exG.gain, 0.05 + 0.2 * load + rpm / 40000, 0.08);
+      to(N.inBp.frequency, 600 + rpm * 0.35 / (P.peak / 5000), 0.06); to(N.inG.gain, (S.phase === 'run' ? 0.015 + P.intake * 2 * thr * Math.min(1, rpm / 3200) : 0.01), 0.06);
+      to(N.exLp.frequency, 380 + rpm * 0.1 + load * 500, 0.1); to(N.exG.gain, 0.05 + P.exh * 0.7 * load + rpm / 40000, 0.08);
       // the starter: a whirr with the pinion's whine, only while cranking
       const crankRpm = cranking ? S.rpm : 0; to(N.stG.gain, cranking ? 0.07 : 0, 0.04); to(N.stBp.frequency, 900 + crankRpm * 1.7, 0.05);
       to(N.stOsc.gain, cranking ? 0.028 : 0, 0.04); to(N.st.frequency, 150 + crankRpm * 0.9, 0.04); to(N.stF.frequency, 500 + crankRpm * 3, 0.05);
       const master = S.phase === 'stop' ? clamp(S.rpm / 500, 0, 1) : 1;
-      to(N.out.gain, 0.5 * master, 0.04);
+      to(N.out.gain, P.vol * master, 0.04);
       if (S.event === 'up' || S.event === 'down') thump(S.event === 'up' ? 0.05 + 0.05 * thr : 0.04);
       if (S.event === 'pop') popQ = 3 + Math.floor(Math.random() * 4);
       if (popQ > 0 && Math.random() < dt * 14) { popQ--; pop(0.12 + Math.random() * 0.16); }

@@ -110,7 +110,7 @@ export class Player {
   swapTool() {
     const s = this.survey;
     if (this.car || this.drone || this.char.swingT >= 0) return;
-    if (!s?.sensor || s.mode !== 'hand') return notify(this.store, 'No hand-mounted sensor fitted. Press U for the equipment menu', 'warn');
+    if (!s?.sensor || s.mode !== 'hand') return this.setTool('pick', !this.equipped);   // no hand sensor: Q just draws / stows the pickaxe
     this.setTool(s.tool === 'sensor' ? 'pick' : 'sensor', true);
     notify(this.store, s.tool === 'sensor' ? 'Survey sensor in hand' : 'Pickaxe in hand', 'info');
   }

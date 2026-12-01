@@ -1,4 +1,5 @@
-import { newEngine, startEngine, stopEngine, stepEngine, rpmInGear, fireHz, ENGINE } from '../../src/engine/engineSound.js';
+import { newEngine, startEngine, stopEngine, stepEngine, rpmInGear, fireHz, ENGINE, PROFILES, KIND_PROFILE } from '../../src/engine/engineSound.js';
+import { AIR_PROFILES, KIND_AIR } from '../../src/engine/audio/vehicleSound.js';
 import { describe, it, expect } from 'vitest';
 const run = (S, sec, kmh = 0, thr = 0, f) => { for (let t = 0; t < sec; t += 1 / 60) { stepEngine(S, 1 / 60, typeof kmh === 'function' ? kmh(t) : kmh, typeof thr === 'function' ? thr(t) : thr); f?.(S, t); } return S; };
 describe('the GMC engine model', () => {
@@ -7,8 +8,8 @@ describe('the GMC engine model', () => {
     let maxCrank = 0; run(S, 1.5, 0, 0, (s) => { if (s.phase === 'crank') maxCrank = Math.max(maxCrank, s.rpm); });
     expect(maxCrank > 120 && maxCrank < 260).toBe(true);                                   // about 200 rpm while cranking
     let flare = 0; run(S, 1.9, 0, 0, (s) => { flare = Math.max(flare, s.rpm); });
-    expect(S.phase).toBe('run'); expect(flare > 1500).toBe(true);                          // it catches and flares
-    run(S, 2, 0, 0); const early = S.rpm; expect(early > 1000 && early < 1500).toBe(true); // a high cold idle
+    expect(S.phase).toBe('run'); expect(flare > 1000).toBe(true);                          // it catches and flares
+    run(S, 2, 0, 0); const early = S.rpm; expect(early > ENGINE.idle + 100 && early < ENGINE.coldIdle + 200).toBe(true); // a high cold idle
     run(S, 30, 0, 0); expect(Math.abs(S.rpm - ENGINE.idle) < 60).toBe(true);              // settled
   });
   it('started again within 90 s it is a warm start: a short crank, a low idle at once', () => {
@@ -32,6 +33,29 @@ describe('the GMC engine model', () => {
   });
   it('stopping winds the engine down to silence; a V8 fires four times a revolution; the revs are 5000 at the top of a gear', () => {
     const S = newEngine(); startEngine(S); run(S, 10, 0, 0); stopEngine(S); run(S, 2, 0, 0); expect(S.phase).toBe('off'); expect(S.rpm).toBe(0);
-    expect(fireHz(900)).toBe(60); expect(Math.round(rpmInGear(ENGINE.gearTop[0], 1))).toBe(5000);
+    expect(fireHz(900)).toBe(60); expect(Math.round(rpmInGear(ENGINE.gearTop[0], 1))).toBe(ENGINE.peak);
+  });
+});
+describe('the per-vehicle profile table', () => {
+  it('every ground kind maps to a real profile, and the GMC is heavier and lower than the bike', () => {
+    for (const p of Object.values(KIND_PROFILE)) expect(PROFILES[p]).toBeTruthy();
+    for (const k of ['gmc', 'pickup', 'ptruck', 'sitetruck', 'car', 'police', 'taxi', 'jeep', 'tractor', 'bike', 'tuktuk', 'boat']) expect(KIND_PROFILE[k]).toBeTruthy();
+    const gmc = PROFILES[KIND_PROFILE.gmc], bike = PROFILES[KIND_PROFILE.bike], tuk = PROFILES[KIND_PROFILE.tuktuk];
+    expect(KIND_PROFILE.sitetruck).toBe('diesel'); expect(KIND_PROFILE.ptruck).toBe(KIND_PROFILE.gmc);
+    expect(fireHz(gmc.idle, gmc.fpr) < 50).toBe(true);                                        // a deep idle rumble: the firing note is under 50 Hz
+    expect(gmc.lp0 + gmc.lp1 * gmc.peak < bike.lp0 + bike.lp1 * bike.peak && tuk.vol < gmc.vol).toBe(true);
+  });
+  it('every profile runs through the model: starts, shifts up, stays under its redline', () => {
+    for (const [name, P] of Object.entries(PROFILES)) {
+      const S = newEngine(P); startEngine(S); run(S, 12, 0, 0); expect(S.phase, name).toBe('run');
+      let kmh = 0, max = 0, up = 0; run(S, 15, () => kmh, 1, (s) => { kmh = Math.min(P.gearTop.at(-1), kmh + 0.12); max = Math.max(max, s.rpm); if (s.event === 'up') up++; });
+      expect(max <= P.redline, name).toBe(true); expect(up >= 1, name).toBe(true);
+    }
+  });
+});
+describe('aircraft and drone voices', () => {
+  it('every flying kind has a voice profile', () => {
+    for (const k of ['heli', 'cargoheli', 'plane2', 'plane6', 'boat']) expect(AIR_PROFILES[KIND_AIR[k]], k).toBeTruthy();
+    expect(AIR_PROFILES.drone).toBeTruthy();
   });
 });

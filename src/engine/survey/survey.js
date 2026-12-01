@@ -87,7 +87,7 @@ export function createSurvey({ scene, world, store, player }) {
       notify(store, `${sd.name} in hand. Walk to survey - Z map - X save - Q swap to pickaxe`, 'info');
     } else if (mode === 'boat') {
       player.char.setSensorModel?.(null); player.setTool('pick', false);
-      notify(store, `${sd.short} fitted to the survey boat. Walk to it and press K, then sail slow lines (W/S, A/D): it surveys while you steer`, 'info');
+      notify(store, `${sd.short} fitted to the survey boat. Walk to it and press K, then sail lines at any speed (W/S, A/D, Shift boost): it surveys while you steer`, 'info');
     } else if (MODES[mode].plane) {
       player.char.setSensorModel?.(null);
       player.setTool('pick', false);
@@ -191,7 +191,8 @@ export function createSurvey({ scene, world, store, player }) {
   function collect(c, dt) {
     const sd = SENSORS[S.sensor], md = MODES[S.mode];
     const ideal = sd.speed * md.speedMul;
-    const q = c.speed <= ideal * 1.5 ? 1 : Math.max(0.2, (ideal * 1.5) / c.speed);
+    const q = c.speed <= ideal * 1.5 || S.mode === 'drone' || S.mode === 'boat' ? 1 :   // (a drone or boat surveys at full speed, Shift included: no data penalty)
+       Math.max(0.2, (ideal * 1.5) / c.speed);
     S.quality = q;
     S.status = S.battery[S.sensor] <= 0 ? 'BATTERY FLAT' : q < 0.6 ? 'TOO FAST - DATA DEGRADED' : 'COLLECTING';
     if (S.battery[S.sensor] <= 0) { S.collecting = false; return; }

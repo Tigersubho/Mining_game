@@ -107,7 +107,7 @@ export const MODES = {
   hand: { id: 'hand', label: 'HAND MOUNTED', short: 'HAND', desc: 'Carry it. Walk any route; readings are logged as you move.', height: 1.0, speedMul: 1, quality: 1, drainMul: 1 },
   rover: { id: 'rover', label: 'ROVER MOUNTED', short: 'ROVER', desc: 'Drive a survey rover. Faster, continuous lines. Rough ground slows it, steep or wet ground stops it.', height: 0.7, speedMul: 4.5, quality: 1.15, drainMul: 0.8 },
   drone: { id: 'drone', label: 'DRONE MOUNTED', short: 'DRONE', desc: 'Fly it. Fastest coverage, wide footprint, but blurrier and weaker at height.', height: 12, speedMul: 7, quality: 0.8, drainMul: 0.6 },
-  boat: { id: 'boat', label: 'SURVEY BOAT', short: 'BOAT', desc: 'A survey boat appears on the water beside you. Board it (K) and sail slowly along lines: it is a survey platform, not transport (crawl speed).', height: 0, speedMul: 1.6, quality: 1.1, drainMul: 0.8 },
+  boat: { id: 'boat', label: 'SURVEY BOAT', short: 'BOAT', desc: 'A survey boat appears on the water beside you. Board it (K) and sail lines at any speed (Shift boosts), the data stays good.', height: 0, speedMul: 1.6, quality: 1.1, drainMul: 0.8 },
   plane2: { id: 'plane2', label: 'TWO-SEATER PLANE', short: 'PLANE 2', desc: 'Bolt it under the two-seater: board the plane (K) and survey from the air. Very fast, very wide, but blurry: fly low and slow for sharp data.', height: 30, speedMul: 28, quality: 0.7, drainMul: 0.6, plane: true },
   plane6: { id: 'plane6', label: 'SIX-SEATER PLANE', short: 'PLANE 6', desc: 'Bolt it under the six-seater: the widest swath of all, for regional surveys. Fly low for better data.', height: 30, speedMul: 34, quality: 0.65, drainMul: 0.5, plane: true },
 };

@@ -41,13 +41,14 @@ function useRaf(fn, on, every = 0) {
 
 // ---------------------------------------------------------------- HUD: status panel + quick buttons
 export function SurveyStatus() {
-  const s = useGame('survey');
+  const s = useGame('survey'), [info, setInfo] = useState(false);
   const dock = (
     <div className="sv-dock">
       <button className="live" onClick={() => store.set((st) => ({ surveyMenu: !st.surveyMenu, surveyMap: false }))}>U EQUIP</button>
       <button className="live" onClick={() => store.set((st) => ({ surveyMap: !st.surveyMap, surveyMenu: false }))}>Z MAP</button>
       <button className="live" onClick={() => S_()?.saveAlert()}>X SAVE</button>
       <button className="live" onClick={() => S_()?.callExcavator()}>Y DIG</button>
+      <button className="live" style={{ flex: '0 0 26px' }} aria-label="What do these readings mean?" aria-pressed={info} title="Details for those who want to learn" onClick={() => setInfo((v) => !v)}>?</button>
     </div>
   );
   if (!s?.sensor) return null;   // the sensor panel shows only while an instrument is fitted (U > UNEQUIP takes it off)
@@ -55,19 +56,12 @@ export function SurveyStatus() {
   return (
     <section className="panel survey-status">
       <h3 className="panel-title">GEOPHYSICS <small style={{ color: sd.css }} title={tip(s.sensor)}>{sd.short}</small></h3>
-      <Row k="INSTRUMENT" v={sd.name} t={tip(s.sensor)} />
-      <Row k="MOUNT" v={MODES[s.mode].short} t={tip('mount')} />
-      <Row k="FOOTPRINT" v={`${footprint(s.sensor, s.mode, s.heightNow ?? MODES[s.mode].height).toFixed(1)} m${s.heightNow != null ? ` @ ${s.heightNow.toFixed(0)} m high` : ''}`} t={tip('footprint')} />
-      <Row k="DEPTH" v={`~${sd.depth} m`} t={tip('depth')} />
-      <Row k="IDEAL SPEED" v={`${(sd.speed * MODES[s.mode].speedMul).toFixed(1)} m/s  (now ${(s.speedNow ?? 0).toFixed(1)})`} accent={s.speedNow > sd.speed * MODES[s.mode].speedMul * 1.5} t={tip('speed')} />
+      <Row k="INSTRUMENT" v={sd.name} />
       <Row k="STATUS" v={s.status} accent={s.collecting} />
       <Row k="SIGNAL" v={`${Math.round(s.signal * 100)}%`} />
       <Bar value={s.signal} color={sigColor(s.signal)} />
       {s.value && <Row k="READ" v={s.value} />}
-      <Row k="COVERAGE" v={`${Math.round(s.coverage * 100)}% / ${Math.round(s.area)} m2`} t={tip('coverage')} />
-      <Row k="ANOMALIES" v={s.anomalies} accent t={tip('anomaly')} />
-      <Row k="SENSOR BAT" v={`${Math.round(s.battery)}%`} />
-      <Bar value={s.battery / 100} warn={s.battery < 20} />
+      <Row k="ANOMALIES" v={s.anomalies} accent />
       {d?.active && (
         <>
           <Row k="DRONE BAT" v={`${Math.round(d.battery)}%`} />
@@ -80,6 +74,17 @@ export function SurveyStatus() {
       {s.rover?.driving && <Row k="TERRAIN" v={`${s.rover.terrain} ${Math.round(s.rover.factor * 100)}%`} accent={s.rover.factor < 0.6} />}
       {d?.active && <button className="live drone-off" onClick={() => engine.current?.player.exitDrone()}>DRONE OFF / RETURN [O]</button>}
       {dock}
+      {info && (   // the learner's view: every technical reading, with its explanation
+        <div className="sv-info" style={{ padding: '6px 8px 4px', fontSize: 11, lineHeight: 1.35 }}>
+          {[['INSTRUMENT', sd.name, tip(s.sensor)], ['MOUNT', MODES[s.mode].short, tip('mount')],
+            ['FOOTPRINT', `${footprint(s.sensor, s.mode, s.heightNow ?? MODES[s.mode].height).toFixed(1)} m${s.heightNow != null ? ` @ ${s.heightNow.toFixed(0)} m high` : ''}`, tip('footprint')],
+            ['DEPTH', `~${sd.depth} m`, tip('depth')],
+            ['IDEAL SPEED', `${(sd.speed * MODES[s.mode].speedMul).toFixed(1)} m/s (now ${(s.speedNow ?? 0).toFixed(1)})`, tip('speed')],
+            ['COVERAGE', `${Math.round(s.coverage * 100)}% / ${Math.round(s.area)} m2`, tip('coverage')],
+            ['ANOMALIES', s.anomalies, tip('anomaly')], ['SENSOR BATTERY', `${Math.round(s.battery)}%`, null]].map(([k, v, t]) => (
+            <p key={k} style={{ margin: '0 0 5px' }}><b>{k}</b> {v}{t && <><br /><span style={{ opacity: 0.7 }}>{t}</span></>}</p>))}
+        </div>
+      )}
     </section>
   );
 }

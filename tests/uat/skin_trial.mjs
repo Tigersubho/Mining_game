@@ -1,0 +1,26 @@
+// Polyfork Surveyor skin: idle / walk / run / jump / pickaxe / swing / sit / swim / front. node tests/uat/skin_trial.mjs <output dir>   (needs: npx next build)
+import { startServer, launch, openGame, waitReady, installHelpers, enter } from './lib.mjs';
+const OUT = process.argv[2], SKIN = process.argv[3] ?? 'surveyor';
+const server = await startServer(3148), browser = await launch(), errors = [];
+const page = await openGame(browser, server.url, { viewport: { width: 1000, height: 700 }, errors });
+await waitReady(page); await enter(page); await installHelpers(page);
+const ev = (fn, ...a) => page.evaluate(fn, ...a);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const sim = (sec) => ev((sec) => { const g = window.__game; for (let t = 0; t < sec; t += 0.05) g.simulate(0.05); }, sec);
+console.log('skin ->', await ev(async (k) => window.__game.player.setSkin(k), SKIN));
+await ev(() => { const s = document.createElement('style'); s.textContent = '.hud, .hud * { display: none !important; }'; document.head.appendChild(s); });
+const place = (x = 0, z = 140) => ev(({ x, z }) => { const g = window.__game; g.player.teleport(x, z, 0, 4); g.face(0, 1); g.player.pitch = 0.1; g.player.camDist = 3.2; }, { x, z });
+const shot = async (name) => { await pause(250); await page.screenshot({ path: `${OUT}/${name}.png` }); console.log('shot', name); };
+await place(); await sim(1.5); await shot('1-idle');
+await ev(() => window.__game.input.keyDown('KeyW')); await sim(0.9); await shot('2-walk');
+await ev(() => window.__game.input.keyDown('ShiftLeft')); await sim(1.2); await shot('3-run');
+await ev(() => { const g = window.__game; g.input.keyUp('KeyW'); g.input.keyUp('ShiftLeft'); g.input.keyDown('Space'); g.simulate(1 / 60); g.input.keyUp('Space'); for (let i = 0; i < 12; i++) g.simulate(1 / 60); }); await shot('4-jump');
+await place(); await sim(1.5);
+await ev(() => { const c = window.__game.player.char; c.setEquipped(true); c.pick.visible = true; }); await sim(0.6); await shot('5-pickaxe-carried');
+await ev(() => { const c = window.__game.player.char; c.swing(); const g = window.__game; for (let i = 0; i < 11; i++) g.simulate(1 / 60); }); await shot('6-swing-windup');
+await ev(() => { const g = window.__game; for (let i = 0; i < 9; i++) g.simulate(1 / 60); }); await shot('7-swing-impact');
+await ev(() => window.__game.player.char.setEquipped(false)); await ev(() => { const g = window.__game; g.player.camYaw += Math.PI; }); await sim(0.8); await shot('8-front');
+await ev(() => { const g = window.__game; g.player.camYaw -= Math.PI; g.player.char.setScuba(true); }); await sim(0.5); await shot('9-scuba-gear');
+await ev(() => { const c = window.__game.player.char; c.setScuba(false); c.setLamp(true); }); await sim(0.3); await shot('10-lamp');
+console.log('errors', errors.filter((e) => !/favicon|WebGL|GPU stall|swiftshader/i.test(e)).slice(0, 5).join(' | '));
+await browser.close(); server.stop();

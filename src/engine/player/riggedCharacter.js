@@ -68,7 +68,8 @@ export class RiggedCharacter {
     this.root = new THREE.Group();
     const model = this.model = clone(gltf.scene); this.root.add(model);
     const own = M.own; let body, parts = [];
-    if (own) model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+    if (own) model.traverse((o) => { if (o.name === 'attach-righthand-mesh') o.visible = false;   // (his own total station and tripod: the game gives the hand its pickaxe / instruments)
+      if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
     else { ({ body, parts } = mergeBody(model, M.kind)); this.body = body; this.parts = parts; body.material = material; }
     const B = this.bones = {};
     for (const [k, n] of Object.entries({ ...M.bones, hips: 'Hips', abd: 'Abdomen', neck: 'Neck', head: 'Head', uaR: 'UpperArmR', laR: 'LowerArmR', uaL: 'UpperArmL', laL: 'LowerArmL', ulL: 'UpperLegL', llL: 'LowerLegL', ulR: 'UpperLegR', llR: 'LowerLegR', ...M.names })) {
@@ -186,7 +187,8 @@ export class RiggedCharacter {
     const S = this.size, sensorInHand = on && !this.held && this.tool === 'sensor' && this.sensor;
     this.inHand = this.held ? [this.held, 0.2, 0.1] : on && sensorInHand ? [this.sensor, 0.1, 0.02] : on ? [this.pick, null, 0.04] : null;   // [object, tilt (rad), forward offset (m)]
     if (this.inHand) this.bones.hand.add(this.inHand[0]);
-    if (!(on && !sensorInHand && !this.held)) this.fix(this.pick, 'chest', _p.set(S.torsoX + 0.12, S.pantsTop - 0.12, S.backZ - 0.06), _q1.setFromEuler(new THREE.Euler(0.1, 0, -0.55)));   // stowed on the back
+    const inHand = on && !sensorInHand && !this.held; this.pick.visible = inHand;   // (stowed = out of sight: Q / F bring it to the hand)
+    if (!inHand) this.fix(this.pick, 'chest', _p.set(S.torsoX + 0.12, S.pantsTop - 0.12, S.backZ - 0.06), _q1.setFromEuler(new THREE.Euler(0.1, 0, -0.55)));   // stowed on the back
   }
 
   /** something carried in the right hand (an SHMS instrument or the printed report); null = empty-handed. The pickaxe goes on the back. */
@@ -225,6 +227,7 @@ export class RiggedCharacter {
     this.act.walk.timeScale = clamp(s.speed / 1.8, 0.5, 2.2); this.act.run.timeScale = clamp(s.speed / 4.6, 0.8, 2);
     for (const [b, q] of this.rest) b.quaternion.copy(q);
     this.mixer.update(dt);
+    for (const [b, q] of this.rest) q.copy(b.quaternion);   // the clip pose, put back next frame: the mixer writes a track only when its value changed, so a static track (idle arms) would never come back after the reset
 
     // bone-driven angles (targets, then damped)
     const c = sw ? swingCurve(this.swingT) : null, T = { armR: 0, elbR: 0, armL: 0, elbL: 0, thL: 0, thR: 0, knL: 0, knR: 0, lean: 0 };

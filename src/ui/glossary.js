@@ -39,7 +39,7 @@ export const GLOSSARY = {
   lineSpacing: 'Line spacing: the distance between neighbouring survey lines. Wide spacing is faster but can miss small targets.',
   coverage: 'Coverage: how much of the area has been measured so far.',
   depth: 'Investigation depth: roughly how far below the surface this instrument can sense.',
-  speed: 'Survey speed: the ideal speed for this instrument and platform. Much faster than this makes the data noisy.',
+  speed: 'Survey speed: the ideal speed for this instrument and platform. Walking or driving much faster than this makes the data noisy (drones and boats are fine at any speed).',
   mount: 'Mount: the platform carrying the instrument (hand, rover, drone or plane).',
   deposit: 'Deposit: a body of ore in the ground. You only find out by excavating; surveys give hints, not proof.',
   decoy: 'Some anomalies are false targets: they look promising but hold no ore. Confirm before committing.',
