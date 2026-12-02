@@ -2,7 +2,8 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch } from '../world/batch.js';
 import { damp } from '../math.js';
-import { JOB_COSTUMES } from './jobs.js';
+import { JOB_COSTUMES, CASINO_COSTUMES } from './jobs.js';
+import { CASINO_POSES, makeProp } from './casinoPoses.js';
 
 /** costume per character kind: colours + a hat / extras */
 export const COSTUMES = {
@@ -26,6 +27,7 @@ export const COSTUMES = {
   closetCasual: { shirt: 0xd9633a, pants: 0x3a5a8a, boots: 0xe8e8e8, hat: { kind: 'cap', color: 0x2a2a2a }, hair: 0x5a3b22 },
   closetArmy: { shirt: 0x55663a, pants: 0x4b5a32, jacket: 0x55663a, vest: 0x3b4a2a, belt: true, boots: 0x2a2418, hat: { kind: 'hard', color: 0x4a5a2e }, camo: true },
   ...JOB_COSTUMES,
+  ...CASINO_COSTUMES,
 };
 /** camouflage: small dark-green, brown and sand patches scattered over the faces of a box (deterministic from the seed) */
 const CAMO = [0x2f3a1e, 0x6b5a36, 0x8a8f5a, 0x1f2a14];
@@ -70,7 +72,7 @@ const SKINS = [0xf0b88c, 0xd9a07a, 0xa9734f, 0x7b4f36, 0xe6c3a0];
  */
 export class Puppet {
   constructor(type, material, seed = 0, opts = {}) {
-    const c = COSTUMES[type], skin = SKINS[seed % SKINS.length], fem = !!opts.female; this.female = fem;
+    const c = COSTUMES[type], skin = SKINS[seed % SKINS.length], fem = !!(opts.female ?? c.female); this.female = fem; this.material = material;
     this.root = new THREE.Group(); this.model = new THREE.Group(); this.model.scale.setScalar(0.95); this.root.add(this.model);
     const parts = [];                                                                       // (every body part is built as before, then all of them are merged into one skinned mesh below)
     const part = (pivot, fn, x, y, z) => { const b = new Batch(); fn(b); const m = b.build(material); m.position.set(x, y, z); m.updateMatrix(); parts.push({ pivot, m }); };
@@ -89,6 +91,10 @@ export class Puppet {
       if (c.long) b.box(0, -0.12, 0, 0.5, 0.5, 0.29, jacket);                                  // a coat that reaches the knees
       if (c.apron) { b.box(0, 0.1, 0.145, 0.4, 0.52, 0.03, c.apron); b.box(0, 0.5, 0.145, 0.22, 0.14, 0.03, c.apron); }
       if (c.bowtie) b.box(0, 0.5, 0.15, 0.13, 0.05, 0.03, c.bowtie);
+      if (c.buttons) for (let i = 0; i < 3; i++) b.box(0.07, 0.15 + i * 0.13, 0.145, 0.04, 0.04, 0.02, c.buttons);
+      if (c.nametag) b.box(-0.12, 0.38, 0.14, 0.1, 0.045, 0.02, 0xf4f4f0);
+      if (c.sequin) for (let i = 0; i < 14; i++) b.box(((i * 37) % 9 - 4) * 0.05, 0.05 + ((i * 53) % 10) * 0.05, 0.14, 0.04, 0.04, 0.02, c.sequin);
+      if (c.jewel) { b.box(0, 0.5, 0.145, 0.2, 0.025, 0.02, c.jewel); b.box(0, 0.45, 0.15, 0.05, 0.05, 0.02, c.jewel); }
       if (c.scarf) b.box(0, 0.56, 0, 0.3, 0.07, 0.3, c.scarf);
       if (c.pack) b.box(0, 0.28, -0.24, 0.34, 0.44, 0.2, c.pack);
       if (c.tank) { for (const s of [-1, 1]) b.cyl(s * 0.11, 0.3, -0.34, 0.1, 0.1, 0.62, 0x2d6fa3, 8); b.box(0, 0.58, -0.34, 0.3, 0.06, 0.06, 0x222222); }
@@ -109,6 +115,12 @@ export class Puppet {
       if (h?.kind === 'pillbox') b.cyl(0, 0.16, 0, 0.13, 0.15, 0.12, h.color, 10);
       if (h?.kind === 'beanie') { b.sph(0, 0.07, 0, 0.18, h.color, 1, 0.75, 1, 1); b.cyl(0, 0.12, 0, 0.19, 0.19, 0.04, 0xe8e8e8, 10); }
       if (h?.kind === 'beret') { b.cyl(0, 0.14, 0, 0.19, 0.17, 0.05, h.color, 10); b.box(0.04, 0.17, 0, 0.04, 0.04, 0.04, h.color); }
+      if (h?.kind === 'top') { b.cyl(0, 0.2, 0, 0.14, 0.15, 0.3, h.color, 10); b.cyl(0, 0.05, 0, 0.26, 0.26, 0.02, h.color, 12); b.cyl(0, 0.1, 0, 0.152, 0.152, 0.04, 0xd4af37, 10); }
+      if (h?.kind === 'feathers') { b.cyl(0, 0.1, 0, 0.17, 0.17, 0.04, 0xd4af37, 10); (h.colors ?? [h.color]).forEach((fc, i, a) => { const t = (i - (a.length - 1) / 2); b.box(t * 0.09, 0.3 + 0.04 * (a.length - Math.abs(t) * 2), -0.02, 0.05, 0.3 + 0.1 * (a.length - Math.abs(t) * 2), 0.03, fc, 0, 0, -t * 0.12); }); }
+      if (c.headphones) { b.box(0, 0.19, 0, 0.36, 0.03, 0.04, c.headphones); for (const s of [-1, 1]) b.cyl(s * 0.18, 0.02, 0, 0.07, 0.07, 0.05, c.headphones, 8, 0, 0, Math.PI / 2); }
+      if (c.updo) b.sph(0, 0.2, -0.06, 0.1, c.hair ?? 0x2a1d14, 1, 1, 1, 1);
+      if (c.earpiece) { b.box(0.17, 0, 0, 0.03, 0.05, 0.03, 0x111111); b.box(0.17, -0.1, -0.02, 0.01, 0.16, 0.01, 0x111111); }
+      if (c.jewel) for (const s of [-1, 1]) b.sph(s * 0.17, -0.07, 0.02, 0.025, c.jewel, 1, 1, 1, 0);
       if (h?.kind === 'visor') { b.sph(0, 0.06, 0, 0.18, h.color, 1, 0.7, 1, 1); b.box(0, 0.04, 0.2, 0.26, 0.02, 0.2, h.color); b.box(0, 0.1, 0.04, 0.2, 0.04, 0.1, 0xe8e8e8); }
       if (c.glasses) { b.box(-0.07, 0.03, 0.17, 0.09, 0.05, 0.02, 0x111111); b.box(0.07, 0.03, 0.17, 0.09, 0.05, 0.02, 0x111111); b.box(0, 0.03, 0.17, 0.05, 0.015, 0.02, 0x111111); }
       if (c.mask) { b.box(0, 0.01, 0.16, 0.2, 0.1, 0.05, 0x111418); b.box(0, 0.01, 0.19, 0.16, 0.06, 0.02, 0x7fb7d6); }
@@ -146,11 +158,23 @@ export class Puppet {
     if (kind === 'boots') this.gear.boots = [this.legL, this.legR].flatMap((leg) => [box(0.22, 0.34, 0.24, 0, -0.78, 0.02, 0x2f7a3a, leg), box(0.22, 0.14, 0.34, 0, -0.92, 0.07, 0x2f7a3a, leg)]);
   }
 
-  /** anim: idle | walk | sit | type | smoke | coffee | read | hand | wave | swim | fish ; `sitting` keeps the legs bent in the chair whatever the arms do */
+  /** put a casino prop (casinoPoses PROP_KINDS, or any Object3D) in the 'R' or 'L' hand; null = empty hand */
+  hold(item, side = 'R', opts) {
+    this.props ??= {}; const old = this.props[side]; old?.removeFromParent(); if (old?.userData.own) old.geometry.dispose(); delete this.props[side];
+    if (!item) return null;
+    const m = typeof item === 'string' ? makeProp(item, this.material, opts) : item; if (typeof item === 'string') m.userData.own = true;
+    (side === 'L' ? this.armL : this.armR).add(m); this.props[side] = m; return m;
+  }
+
+  /** anim: idle | walk | sit | type | smoke | coffee | read | hand | wave | swim | fish | hoe, and the casino ones in casinoPoses.js (drink dance1-3 deal gamble slot tray cheer clap bartend spin talk);
+   *  `sitting` keeps the legs bent in the chair whatever the arms do; 'sitDrink' / 'sitGamble' / 'sitSlot' ... = that anim seated */
   animate(dt, anim, speed, sitting = false) {
     const k = 16;
-    let l = 0, r = 0, al = 0, ar = 0, hipY = 0.92, lean = 0, pitch = 0;
-    if (anim === 'walk') { this.phase += dt * (3 + speed * 2.2); const s = Math.sin(this.phase) * Math.min(0.75, 0.3 + speed * 0.25); l = s; r = -s; al = -s; ar = s; lean = 0.06; }
+    if (anim.length > 3 && anim.startsWith('sit')) { sitting = true; anim = anim[3].toLowerCase() + anim.slice(4); }
+    let l = 0, r = 0, al = 0, ar = 0, hipY = 0.92, lean = 0, pitch = 0, X = null;
+    const cp = CASINO_POSES[anim];
+    if (cp) { this.phase += dt * (typeof cp.rate === 'function' ? cp.rate(speed) : cp.rate * (speed > 0 ? speed : 1)); X = cp.fn(this.phase, sitting, speed); ({ l = 0, r = 0, al = 0, ar = 0, hipY = 0.92, lean = 0, pitch = 0 } = X); }
+    else if (anim === 'walk') { this.phase += dt * (3 + speed * 2.2); const s = Math.sin(this.phase) * Math.min(0.75, 0.3 + speed * 0.25); l = s; r = -s; al = -s; ar = s; lean = 0.06; }
     else if (anim === 'swim') { this.phase += dt * 3; pitch = 1.2; hipY = 0.7; l = Math.sin(this.phase * 1.6) * 0.5; r = -l; al = -2.2; ar = -2.2; }
     else if (anim === 'sit') { l = r = -1.45; hipY = 0.5; al = ar = -0.5; }
     else if (anim === 'type') { this.phase += dt * 9; al = -0.62 + Math.sin(this.phase) * 0.06; ar = -0.62 - Math.sin(this.phase) * 0.06; l = r = -1.45; hipY = 0.5; lean = 0.08; }
@@ -162,9 +186,15 @@ export class Puppet {
     else if (anim === 'fish') { al = ar = -0.9; lean = 0.08; }
     else if (anim === 'hoe') { this.phase += dt * 2.6; const s = Math.sin(this.phase); al = ar = -0.7 + s * 0.85; l = Math.sin(this.phase * 0.5) * 0.12; r = -l; lean = 0.5 + s * 0.08; } // bent over, swinging the hoe
     else { this.phase += dt; al = Math.sin(this.phase) * 0.04; ar = -al; }
-    if (sitting) { l = r = -1.45; hipY = 0.5; lean = Math.max(lean, 0.05); }
-    const D = (o, v) => { o.rotation.x = damp(o.rotation.x, v, k, dt); };
-    D(this.legL, l); D(this.legR, r); D(this.armL, al); D(this.armR, ar); D(this.torso, lean); D(this.hips, pitch);
+    if (sitting) { l = r = -1.45; hipY = 0.5; lean = Math.max(lean, 0.05); if (X) hipY -= 0.92 - (X.hipY ?? 0.92); }
+    const D = (o, a, v) => { o.rotation[a] = damp(o.rotation[a], v, k, dt); }, x = X ?? {};
+    D(this.legL, 'x', l); D(this.legR, 'x', r); D(this.armL, 'x', al); D(this.armR, 'x', ar); D(this.torso, 'x', lean); D(this.hips, 'x', pitch);
+    this._cas = X ? 1.5 : Math.max(0, (this._cas ?? 0) - dt);                                   // (the extra channels are only driven during / just after a casino pose, so other code can still steer head.y: ats.js gaze)
+    if (this._cas > 0) {
+      D(this.armL, 'z', x.alz ?? 0); D(this.armR, 'z', x.arz ?? 0); D(this.torso, 'y', x.ty ?? 0); D(this.torso, 'z', x.tz ?? 0); D(this.hips, 'y', x.hy ?? 0);
+      D(this.head, 'x', x.hdx ?? 0); D(this.head, 'y', x.hdy ?? 0); D(this.head, 'z', x.hdz ?? 0);
+      this.hips.position.x = damp(this.hips.position.x, x.hx ?? 0, k, dt);
+    }
     this.hips.position.y = damp(this.hips.position.y, hipY, k, dt);
   }
 }

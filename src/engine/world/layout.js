@@ -3,6 +3,7 @@ import { RAIL as RAILWAY } from './railway.js';
 import { BRANCHES, SECTOR_ANGLES, SITES, polar, consLoc, DEG, DIVE, RIDGE, HUB_RING, HUB_BRIDGE, HUB_END, ISLAND_R, PIT, PADS, CITY2, CORRIDORS } from '../config.js';
 import { STREETS2, STREET_W, GATE2, RING2 } from './city2Grid.js';
 import { addKeepOut } from './keepout.js';
+import { CASINO, ROAD as CASINO_ROAD } from './casinoLayout.js';
 import { branchPoint, branchNormal, heightAt, riverS, waterLevelAt } from './terrain.js';
 import { planRoad, setExistingRoads, cityWedge } from './roadplan.js';
 import { layoutFarm, pickFarmSites } from './farmsite.js';
@@ -439,6 +440,8 @@ for (const d of [74, 104]) spoke(d, B, C, rB, rC, `spoke-BC-${d}`);
 export const HIGHWAY2 = { a: null, b: null, bridge: bA[0] };
 {
   addKeepOut(CITY2.x, CITY2.z, 200);
+  addKeepOut(CASINO.x, CASINO.z, CASINO.keepOut);                 // the casino complex (casinoLayout.js): no trees on its pad
+  { const r = addRoute(CASINO_ROAD.pts, CASINO_ROAD.width, 0x3b3d42, 'street', CASINO_ROAD.id); r.keepEnd = [r.pts.at(-1)]; }   // (the portal end is a real end)   // its access road: from Guwahati's ring road to the car park portal (the 'city2-' id keeps joinDeadEnds off its end)
   const ASPH = 0x3b3d42;
   for (const [id, a, b, w] of STREETS2) { const r = addRoute([a, b], w ?? STREET_W, ASPH, 'street', id); NETWORK.routes.push(r); }
   { const r = addRoute([...RING2, RING2[0], RING2[1]], 7, ASPH, 'street', 'city2-ring', 6); r.closed = true; NETWORK.routes.push(r); }       // the ring road round Guwahati: the avenues run out to it, the highway and the North Road leave from it

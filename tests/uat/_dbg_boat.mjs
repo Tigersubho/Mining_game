@@ -1,0 +1,11 @@
+import { startServer, launch, openGame, waitReady, installHelpers, enter } from './lib.mjs';
+const server = await startServer(3157), browser = await launch(), errors = [];
+const page = await openGame(browser, server.url, { viewport: { width: 900, height: 600 }, errors });
+page.on('console', (m) => { if (m.type() === 'error') console.log('console.error', m.text().slice(0, 200)); });
+page.on('pageerror', (e) => console.log('pageerror', e.message.slice(0, 200)));
+page.on('error', (e) => console.log('CRASH', e.message));
+await waitReady(page); await enter(page); await installHelpers(page);
+const t0 = Date.now();
+const r = await Promise.race([page.evaluate(() => { const g = window.__game, b = g.survey.boatExc; for (let t = 0; t < 2; t += 0.05) g.simulate(0.05); return { state: b.state, pos: b.mesh.position.toArray().map((v) => +v.toFixed(1)), vis: b.mesh.visible, kids: b.mesh.children.length }; }), new Promise((r) => setTimeout(() => r('TIMEOUT'), 60000))]);
+console.log(JSON.stringify(r), Date.now() - t0, 'ms');
+await browser.close(); server.stop();

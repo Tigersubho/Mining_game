@@ -9,6 +9,7 @@ import { clamp, damp, lerp } from '../math.js';
 import { notify } from '../../ui/store.js';
 import { insideCave } from '../ambience.js';
 import { caveCameraDist } from './caveCamera.js';
+import { casinoRig } from './casinoCamera.js';
 import { respawnPoint } from './respawn.js';
 import { newLamp, stepLamp, toggleLamp } from './headlamp.js';
 import { loadCharacter } from './loadCharacter.js';
@@ -35,7 +36,7 @@ export class Player {
     this.region = ''; this.underground = false;
     this.seat = null; this.car = null; this.fleet = null; this.lookT = 0;
     this.camYaw = 0; this.camPitch = 0.38; this.camDist = 7.5; this.camNow = 7.5;
-    this.camTarget = new THREE.Vector3();
+    this.camTarget = new THREE.Vector3(); this.camLift = 0; this.shoulder = 0;
     this.fov = 60; this.splashT = 0; this.hudT = 0; this.bubbleT = 0;
     this.jungleW = 0; this.state = 'ON FOOT';
     this.drone = null; this.survey = null; // set by the engine: the geophysical survey system
@@ -52,7 +53,7 @@ export class Player {
   }
 
   /** sit on a seat from world/seats.js (the 1 key, gameplay/sit.js): the body stays put, the camera still looks around */
-  sitDown(seat) { this.seat = seat; this.vx = this.vz = 0; this.facing = seat.h; this.char.swingT = -1; }
+  sitDown(seat) { this.seat = seat; this.vx = this.vz = 0; this.facing = seat.h; this.char.swingT = -1; if (seat.venue === 'casino') this.camYaw = seat.h + Math.PI; }   // (casino seats face a machine or a table: look from behind)
   standUp(x, z, yaw = this.facing, floor = this.pos.y) { this.seat = null; this.motor.teleport(x, floor, z); this.facing = yaw; this.visY = floor; }
   updateSeated(dt) {
     const s = this.seat; this.motor.teleport(s.x, s.floor, s.z); this.vx = this.vz = 0; this.facing = s.h; this.visY = s.floor + (s.seatH - 0.5);
@@ -116,7 +117,7 @@ export class Player {
   }
 
   /** movement input, or none while a full-screen menu is open */
-  move() { const st = this.store.get(); return st.surveyMenu || st.shms?.open || st.aorvis?.open || st.ats?.panel || st.talk || st.transition ? { x: 0, y: 0 } : this.input.move(); }
+  move() { const st = this.store.get(); return st.surveyMenu || st.shms?.open || st.aorvis?.open || st.ats?.panel || st.casino?.panel || st.talk || st.transition ? { x: 0, y: 0 } : this.input.move(); }
 
   toggleScuba() {
     if (this.car) return;
@@ -364,15 +365,24 @@ export class Player {
   updateCamera(dt, vehicle = false) {
     const { pos, camera: cam, camTarget: t, motor } = this;
     if (!vehicle) { t.x = damp(t.x, pos.x, 16, dt); t.z = damp(t.z, pos.z, 16, dt); t.y = damp(t.y, this.visY + CAM_HEIGHT, 10, dt); }
-    const cp = Math.cos(this.camPitch);
-    const d = { x: Math.sin(this.camYaw) * cp, y: Math.sin(this.camPitch), z: Math.cos(this.camYaw) * cp };
-    const hit = this.world.physics.col.cast(t.x, t.y, t.z, d.x, d.y, d.z, this.camDist + 0.4, motor.body);
-    let want = hit === null ? this.camDist : clamp(hit - 0.5, 1.4, this.camDist);
-    if (this.underground && !vehicle) want = caveCameraDist(this.world.caves, this.pos, t, d, want);   // (the cave's own walls and ceiling slab are not always colliders: never put the lens inside solid rock)
+    const col = this.world.physics.col;
+    const o = { x: t.x + Math.cos(this.camYaw) * this.shoulder, y: t.y, z: t.z - Math.sin(this.camYaw) * this.shoulder };   // (seated: the look point slides over the right shoulder)
+    const rig = casinoRig({ pos, t: o, yaw: this.camYaw, pitch: this.camPitch, dist: this.camDist, seated: !!this.seat, cast: (v, max) => col.cast(o.x, o.y, o.z, v.x, v.y, v.z, max, motor.body) });
+    this.camLift = damp(this.camLift, rig ? rig.pitch - this.camPitch : 0, 8, dt);
+    this.shoulder = damp(this.shoulder, rig?.shoulder ?? 0, 6, dt);
+    const pitch = this.camPitch + this.camLift, cp = Math.cos(pitch);
+    const d = { x: Math.sin(this.camYaw) * cp, y: Math.sin(pitch), z: Math.cos(this.camYaw) * cp };
+    let want;
+    if (rig) want = rig.free(pitch);
+    else {
+      const hit = col.cast(o.x, o.y, o.z, d.x, d.y, d.z, this.camDist + 0.4, motor.body);
+      want = hit === null ? this.camDist : clamp(hit - 0.5, 1.4, this.camDist);
+    }
+    if (this.underground && !vehicle) want = caveCameraDist(this.world.caves, this.pos, o, d, want);   // (the cave's own walls and ceiling slab are not always colliders: never put the lens inside solid rock)
     this.camNow = damp(this.camNow, want, want < this.camNow ? 22 : 4, dt);
-    cam.position.set(t.x + d.x * this.camNow, t.y + d.y * this.camNow, t.z + d.z * this.camNow);
+    cam.position.set(o.x + d.x * this.camNow, o.y + d.y * this.camNow, o.z + d.z * this.camNow);
     if (!this.underground && !this.diving && !vehicle && !(inMap2(pos.x) ? this.world.tunnel2 : this.world.tunnel)?.inside(pos.x, pos.y, pos.z)) cam.position.y = Math.max(cam.position.y, heightAt(cam.position.x, cam.position.z) + 0.35);   // (inside the expressway tunnel the hill is above the camera: no clamp)
-    cam.lookAt(t.x, t.y + 0.1, t.z);
+    cam.lookAt(o.x, o.y + 0.1, o.z);
     const fov = 60 + clamp((Math.hypot(this.vx, this.vz) - 5) * 1.6, 0, 7);
     this.fov = damp(this.fov, fov, 4, dt);
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }

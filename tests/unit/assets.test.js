@@ -25,6 +25,13 @@ describe('mergeByMaterial', () => {
     expect(redMesh.geometry.boundingBox.min.y).toBeCloseTo(9.5, 5); // parent offset baked
     expect(redMesh.geometry.boundingBox.max.x).toBeCloseTo(4.5, 5);
   });
+  it('keeps the vertex colour only when every merged part has it', () => {
+    const part = (mat, coloured) => { const g = new THREE.BoxGeometry(1, 1, 1); if (coloured) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.5), 3)); return new THREE.Mesh(g, mat); };
+    const merged = (flags) => { const mat = new THREE.MeshStandardMaterial(), root = new THREE.Group(); flags.forEach((f) => root.add(part(mat, f))); return mergeByMaterial(root).children[0].geometry; };
+    expect(merged([true, true]).attributes.color.count).toBe(72);
+    expect(merged([true, false]).attributes.color).toBeUndefined();
+    expect(merged([false, false]).attributes.position.count).toBe(72);
+  });
 });
 
 describe('aligning a model that was saved at an angle (the GMC)', () => {

@@ -8,6 +8,7 @@ import { createFleet } from './agents/vehicles.js';
 import { createNpcs } from './agents/npcs.js';
 import { createTalk } from './agents/talkControl.js';
 import { createFarmers } from './agents/farmers.js';
+import { createCasinoNpcs } from './agents/casinoNpcs.js';
 import { Input } from './input.js';
 import { SUN_DIR } from './world/water.js';
 import { HORIZON, ZENITH, createStars } from './world/sky.js';
@@ -32,6 +33,10 @@ import { createAorvis } from './gameplay/aorvis.js';
 import { createAts } from './gameplay/ats.js';
 import { createAudio } from './audio.js';
 import { createSit } from './gameplay/sit.js';
+import { createCasino } from './gameplay/casino/core.js';
+import { createBar } from './gameplay/casino/bar.js';
+import { createDance } from './gameplay/casino/dance.js';
+import { createValet } from './gameplay/casino/valet.js';
 import { createMayors } from './gameplay/mayors.js';
 import { createTownHalls } from './gameplay/townHalls.js';
 import { createCompanies } from './gameplay/companies.js';
@@ -42,6 +47,8 @@ import { createRailLife } from './agents/train.js';
 import { notify } from '../ui/store.js';
 import { CAMPFIRE } from './world/jungle.js';
 import { applyNightLook } from './world/windowLight.js';
+import { createCasinoCull } from './world/casinoCull.js';
+import { lotCarsVisible } from './world/casinoCars.js';
 import { setRoadQuality } from './world/roadAtlas.js';
 import { setGroundQuality } from './world/groundAtlas.js';
 
@@ -171,8 +178,10 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
   const npcs = createNpcs({ scene, world, fleet, propMat: world.propMat, bubbles });
   { try { const k = typeof localStorage === 'undefined' ? null : localStorage.getItem('mining-haven-outfit'); if (k) player.char.setOutfit?.(k); store.set({ outfit: player.char.outfit ?? 'miner', skin: player.char.skin }); } catch { /* none */ } }
   const rail = createRailLife({ scene, material: world.propMat, observer: player.pos, physics: world.physics, lamps: world.lamps });   // the train, its passengers and the jungle villagers
+  const casinoNpcs = createCasinoNpcs({ scene, propMat: world.propMat, player });
   const sit = createSit({ player, store, col: world.physics.col, occupants: () => [
     ...npcs.people.filter((p) => p.puppet.root.visible).map((p) => ({ x: p.brain.x, z: p.brain.z, y: p.y })),
+    ...casinoNpcs.npcs.filter((n) => n.puppet.root.visible).map((n) => ({ x: n.x, z: n.z, y: n.y })),
     ...Object.values(aorvis.npcs ?? {}).filter((n) => n.shown && n.mode !== 'hidden').map((n) => ({ x: n.x, z: n.z, y: n.y })),
     ...halls.people.filter((n) => n.p.root.visible).map((n) => ({ x: n.x, z: n.z, y: n.y })),
     ...companies.people.filter((n) => n.p.root.visible).map((n) => ({ x: n.x, z: n.z, y: n.y })),
@@ -188,6 +197,10 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
   const audio = createAudio({ store, player, npcs, fleet, rail, world, survey, ats: null, getCave: () => cave });
   const ats = createAts({ scene, store, player, world, aorvis, survey }); aorvis.ats = ats; const mayors = createMayors({ store, shms, ats }); ats.mayors = mayors; shms.wallet = { cash: () => ats.cash(), spend: (n, t) => ats.spend(n, t) }; const halls = createTownHalls({ scene, propMat: world.propMat, player, store, ats, mayors }); audio.setAts(ats); audio.attach(world.particles); const companies = createCompanies({ scene, propMat: world.propMat, player, ats }); const portals = createPortals({ scene, world, player, fleet, store, keep: () => [world.sky, world.clouds, stars, moonDisc, player.char.root, bubbles.mesh, world.particles.mesh].filter(Boolean) });   // ATS Mining: the report archive, CAT, the excavation
   const nhidcl = createNhidcl({ scene, propMat: world.propMat, player, ats, survey });   // NHIDCL: DGM Pandey's LiDAR work orders and reports
+  const casino = createCasino({ store, player, ats });   // chips, cashier, [I] at tables / bar / booths / valet
+  casino.bar = createBar({ purse: casino.purse, player, npcs: casinoNpcs, publish: (v) => store.set({ casinoBar: v }) });
+  casino.dance = createDance({ purse: casino.purse, player, npcs: casinoNpcs, publish: (v) => store.set({ casinoDance: v }) });
+  casino.valet = createValet({ purse: casino.purse, player, fleet, store, publish: (v) => store.set({ casinoValet: v }) });
   ats.portals = portals; aorvis.portals = portals; survey.ats = ats;   // (Highlands work: the excavator and its pits belong to Map 2; AORVIS and ATS start its build)
   const spread = createMineralSpread({ geo: survey.geo, survey, store }); // the minerals shift every 15 min of play
   player.survey = survey;
@@ -215,6 +228,8 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
     TICK: { on: false, dist: 0 } };
   let photo = false;
 
+  const casinoCull = createCasinoCull(scene, new Set([world.clouds, player.char.root]));   // inside the casino, City 2 (and the land) behind its walls is not drawn
+
   // ---- simulation (shared by the render loop and by tests)
   let time = 0, tagT = 0, interiorT = 0;
   let lapAt = 0; const lap = (k) => { if (!PERF_ON) return; const t = performance.now(); PERF.parts[k] = (PERF.parts[k] ?? 0) + t - lapAt; lapAt = t; };   // (?perf: milliseconds spent in each part of the simulation)
@@ -227,16 +242,17 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
     if (store.get().shms?.open && input.take('closeUi')) shms.closePanel();
     if (store.get().aorvis?.open && input.take('closeUi')) { aorvis.closeReport(); aorvis.closePanel(); }
     if (store.get().ats?.panel && input.take('closeUi')) ats.closePanel();
+    if (store.get().casino?.panel) { if (input.take('closeUi')) casino.close(); for (let k = 1; k <= 6; k++) input.take(`shms${k}`); input.take('shmsStow'); }
     if (input.take('timeOfDay')) { const cur = store.get().settings?.tod ?? 'day', next = MODES[(MODES.indexOf(cur) + 1) % MODES.length], s2 = { ...store.get().settings, tod: next }; store.set({ settings: s2 }); try { localStorage.setItem('mining-haven:settings', JSON.stringify(s2)); } catch { /* private mode */ } notify(store, `TIME OF DAY: ${MODE_LABEL[next]}`, 'info'); }
     if (input.take('photo')) { photo = !photo; store.set({ photo }); }
     if (input.take('clients')) { if (store.get().ats?.panel === 'client') ats.closePanel(); else if (!uiOpen()) ats.openClient(); }
     if (store.get().talk && input.take('closeUi')) talk.close();
     if (talk.active) { for (let k = 1; k <= 4; k++) if (input.take(`shms${k}`)) talk.choose(k - 1); }
-    if (input.take('interact')) { if (talk.active) talk.interact(); else if (!aorvis.interact() && !ats.interact() && !(talk.nearest() && talk.start())) shms.interact(); }
+    if (input.take('interact')) { if (talk.active) talk.interact(); else if (!casino.interact() && !aorvis.interact() && !ats.interact() && !(talk.nearest() && talk.start())) shms.interact(); }
     if (sit.wants() && input.take('shms1')) sit.toggle();                                  // 1: sit on a free seat / stand up again (takes the key from the SHMS instrument pick)
     for (let k = 1; k <= 6; k++) if (input.take(`shms${k}`)) shms.pick(k);
     if (input.take('shmsStow')) shms.stow();
-    sit.update();
+    sit.update(); casino.update();
     player.update(dt, time); lap('player');
     survey.update(dt); lap('survey');
     shms.update(dt); mayors.update(dt); halls.update(dt); companies.update(dt); nhidcl.update(dt); lap('offices');
@@ -252,8 +268,8 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
     fleet.update(dt, !here); lap('fleet');
     world.forest?.update(player.pos.x, player.pos.z); lap('forest');
     if (here) npcs.update(dt); lap('npcs'); talk.update(); if (here) rail.update(dt); lap('rail'); audio.update(dt); lap('audio');
-    portals.update(dt);
-    if ((tagT -= dt) <= 0) { tagT = 0.25; let q = null, qd = 6; for (const p of npcs.people) { if (!p.job || !p.puppet.root.visible) continue; const d = Math.hypot(p.brain.x - player.pos.x, p.brain.z - player.pos.z); if (d < qd) { qd = d; q = p; } } const label = q ? `${q.name} - ${q.job}${talk.nearest() === q && !talk.active ? '   [I] TALK' : ''}` : null; if (store.get().npcLabel !== label) store.set({ npcLabel: label }); }
+    portals.update(dt); if (here) casinoNpcs.update(dt); casino.bar.update(dt); casino.dance.update(dt); casino.valet.update(dt);
+    if ((tagT -= dt) <= 0) { tagT = 0.25; let q = null, qd = 6; for (const p of npcs.people) { if (!p.job || !p.puppet.root.visible) continue; const d = Math.hypot(p.brain.x - player.pos.x, p.brain.z - player.pos.z); if (d < qd) { qd = d; q = p; } } let c = null; for (const n of casinoNpcs.npcs) { if (!n.puppet.root.visible || Math.abs(n.y - player.pos.y) > 3) continue; const d = Math.hypot(n.x - player.pos.x, n.z - player.pos.z); if (d < qd) { qd = d; c = n; } } const label = c ? `${c.name} - ${c.job}` : q ? `${q.name} - ${q.job}${talk.nearest() === q && !talk.active ? '   [I] TALK' : ''}` : null; if (store.get().npcLabel !== label) store.set({ npcLabel: label }); }
     if (here) farmers.update(dt); spread.update(dt); lap('farmers+spread');   // (the mineral-shift clock is just a number: it counts in Map 2 too)
     for (const u of world.updaters) u(dt, time); lap('world updaters');
     for (const u of portals.map2()?.updaters ?? []) u(dt, time);
@@ -298,7 +314,7 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
     { const wl = waterLook(E, GR.dusk, WL), wu = world.water.material.uniforms; wu.uSky.value.copy(wl.sky); wu.uTint.value.copy(wl.tint); wu.uSunCol.value.copy(E.sun); wu.uMoon.value.copy(tod.moonDir); wu.uGlint.value.set(wl.sunGlint, wl.moonGlint); }
     world.clouds.userData.setLook(E, GR.dusk);
     setMap2Look(E, tod.sunDir, tod.moonDir, GR);                    // (Map 2: the same look for its sea, river, mist and night insects)
-    applyNightLook(world, E.night); fleet.setNight?.(E.night); rail.setNight?.(E.night);       // lit windows (some on, some off), lit shop fronts, bulbs
+    applyNightLook(world, E.night); world.casino?.lights.update(1 / 60, E.night); fleet.setNight?.(E.night); rail.setNight?.(E.night);       // lit windows (some on, some off), lit shop fronts, bulbs
     if (E.night > 0.05) hemi.intensity += 0.1 * E.night * (1 - cave);                        // a gentle fill so the city is never black at night
     POOL_OPTS.cave = cave; POOL_OPTS.height = renderer.domElement.height; POOL_OPTS.fov = camera.fov;
     world.lamps?.update(dt, camera.position, E.night, POOL_OPTS);   // street / sign / porch lamps: glow sprites + the nearest few real lights
@@ -357,7 +373,10 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
     if ((cfT -= dt) <= 0) { cfT = 0.5; const L = CAMPFIRE.light; if (L) { const d = Math.hypot(player.pos.x - CAMPFIRE.x, player.pos.z - CAMPFIRE.z), on = d < (L.visible ? 70 : 60); if (on !== L.visible) L.visible = on; } }
     const useBloom = tier.bloom && E.night > 0.05 && cave < 0.3 && !uw.f && !store.get().transition;
     if (useBloom && !bloom && !bloomLoading) { bloomLoading = true; import('./bloom.js').then((m) => { bloom = m.createBloom(renderer, scene, camera); resize(); }).catch(() => { /* no bloom: the plain render stays */ }); }
+    { const lot = world.casino?.cars?.lot; if (lot) lot.visible = lotCarsVisible(player.pos); }
+    casinoCull.before(player.pos, camera.position);
     const t2 = performance.now(); if (useBloom && bloom) bloom.render(dt, E.night); else renderer.render(scene, camera); const t3 = performance.now();
+    casinoCull.after();
     govern(raw, now / 1000);
     if ((clockT -= dt) <= 0) { clockT = 0.25; const c = clockInfo(mode, tod.hour), key = `${c.phase}|${c.time}`; if (key !== clockKey) { clockKey = key; store.set({ clock: c }); } }
     // ---- frame-time readout (add ?perf to the address): where the CPU time goes, and what the GPU is asked to draw
@@ -375,7 +394,7 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
 
   // ---- pointer lock (desktop)
   // the survey menu / map need the mouse: opening one frees the pointer WITHOUT pausing, closing one takes it back
-  const uiOpen = () => store.get().findingsOpen || store.get().surveyMenu || store.get().surveyMap || store.get().shms?.open || store.get().aorvis?.open || store.get().ats?.panel;
+  const uiOpen = () => store.get().findingsOpen || store.get().surveyMenu || store.get().surveyMap || store.get().shms?.open || store.get().aorvis?.open || store.get().ats?.panel || store.get().casino?.panel;
   const onLockChange = () => {
     const locked = document.pointerLockElement === canvas;
     store.set({ locked });
@@ -402,7 +421,7 @@ export async function startEngine({ canvas, store, onProgress = () => {} }) {
 
   const handle = {
     roads: { ROUTES, HIGHWAY2, EXPRESSWAY_ROUTE, NETWORK }, portals,
-    tod, halls, companies, mayors, sit, audio, THREE, input, player, world, scene, camera, renderer, simulate, fleet, npcs, talk, farmers, survey, spread, shms, aorvis, ats, rail,
+    tod, halls, companies, mayors, sit, audio, THREE, input, player, world, scene, camera, renderer, simulate, fleet, npcs, talk, farmers, survey, spread, shms, aorvis, ats, rail, casino,
     get caveFactor() { return cave; }, // 0 outdoors .. 1 deep underground
     /** pause / resume drawing (the simulation clock is separate). Handy for tests and for background tabs. */
     setRendering(on) { renderer.setAnimationLoop(on ? frame : null); },

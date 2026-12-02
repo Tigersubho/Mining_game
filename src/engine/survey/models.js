@@ -251,21 +251,75 @@ export function createExcavator() {
   return g;
 }
 
-/**
- * The dredge boat: a twin-pontoon barge (origin on the water line, bow +Z) carrying a backhoe on its deck, same pivots as createExcavator()
- * (userData.house / boom / stick / bucket / load). The backhoe sits low so its bucket bites down to the water; the bite point is 5.2 m ahead of the origin.
- */
-export function createBoatExcavator() {
-  const g = new THREE.Group(), ORG = 0xff7a1a, HUL = 0x4d5a63;
-  for (const s of [-1, 1]) {
-    add(g, box(1.3, 0.9, 9.8), M(HUL), s * 1.9, -0.05, -0.2);
-    add(g, box(1.3, 0.5, 1.2), M(HUL), s * 1.9, -0.2, 5.2, 0.35);                                  // the raked bows
-    add(g, box(0.08, 0.5, 9.4), M(ORG), s * 2.58, 0.15, -0.2);                                       // orange stripe
+/** a lofted hull strip (flat shaded): `st` = stations (z + named ring points [x, y]), `rings` = the point names joined along the hull, mirrored port/starboard; `ends` caps the first station */
+function loft(st, rings, ends = false) {
+  const p = [], tri = (a, b, c) => p.push(...a, ...b, ...c);
+  for (let i = 0; i + 1 < st.length; i++) for (const side of [1, -1]) for (let k = 0; k + 1 < rings.length; k++) {
+    const v = (s, r) => { const q = s[rings[r]]; return [side * q[0], q[1], s.z]; };
+    const a = v(st[i], k), b = v(st[i], k + 1), c = v(st[i + 1], k + 1), d = v(st[i + 1], k);
+    if (side > 0) { tri(a, b, c); tri(a, c, d); } else { tri(a, c, b); tri(a, d, c); }
   }
-  add(g, box(5.2, 0.2, 9.4), M(0x6a5a44), 0, 0.35, -0.2);                                           // plank deck
-  for (const z of [-4.4, 3.9]) for (const x of [-2.3, 2.3]) add(g, cyl(0.12, 0.12, 0.5, 6), M(DARK), x, 0.7, z); // bollards
-  add(g, box(0.5, 0.2, 0.5), M(0xffd27a, { emissive: 0xffd27a }), 0, 0.5, -4.3);                   // stern lamp
-  const ex = createExcavator(); ex.position.set(0, 0.3, -1.8); g.add(ex);
-  g.userData = { ...ex.userData, ex };
+  if (ends) { const s = st[0]; for (let k = 0; k + 1 < rings.length; k++) { const q = s[rings[k]], r = s[rings[k + 1]]; tri([q[0], q[1], s.z], [-r[0], r[1], s.z], [r[0], r[1], s.z]); tri([q[0], q[1], s.z], [-q[0], q[1], s.z], [-r[0], r[1], s.z]); } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.computeVertexNormals(); return geo;
+}
+
+/**
+ * The dredge boat: a low work boat with a drilling arm (origin on the water line, bow +Z, about 11 m long). Named pivots in userData:
+ *  slew (turntable, rotation.y) > boom (rotation.x, + is down) > stick (hinged on the boom end; PI = folded back along it) > rig (kept upright by the animation) with
+ *  string (a cylinder scaled to the drill-string length, hanging down), motor (the rotary head on top) and drillHead (auger + cutter, at the string's lower end, hanging 1.8 m below its pivot);
+ *  mast (radar/beacon mast: folds forward onto the roof, rotation.x PI/2) with radar + beacon; aframe (stern A-frame, folds aft); lines (mooring lines, driven by BoatExcavator).
+ * Stowed, the whole boat is under 2.0 m above the water line (the hub bridges leave ~1.6 m under their slabs, the rest more than 3 m).
+ */
+export const BOAT_DRAFT = 0.55, BOAT_HALF_BEAM = 1.75;
+export function createBoatExcavator() {
+  const g = new THREE.Group(), HUL = 0x3f5663, TOP = 0xe8ecef, ORG = 0xff7a1a, DECK = 0x7a6a50;
+  const S = (z, w, cw, ch, k, gy) => ({ z, gun: [w, gy], chine: [cw, ch], keel: [0, k], mid: [0, gy] });
+  const st = [S(-5, 1.55, 1.2, -0.15, -0.35, 0.55), S(-3, 1.7, 1.3, -0.25, -0.55, 0.55), S(1, 1.75, 1.35, -0.25, -0.55, 0.55), S(3.5, 1.3, 0.8, -0.15, -0.5, 0.65), S(5, 0.6, 0.3, 0, -0.2, 0.75), S(6, 0.02, 0.02, 0.2, 0.2, 0.8)];
+  const hull = (geo, c) => { const m = M(c).clone(); m.side = THREE.DoubleSide; const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); };   // (double sided: the loft's winding is not worth fussing over)
+  hull(loft(st, ['chine', 'keel']), 0x2a3b45);                                                                                             // below the chine
+  hull(loft(st, ['gun', 'chine'], true), HUL);                                                                                             // flared topsides + transom
+  hull(loft(st, ['gun', 'mid']), DECK);                                                                                                    // plank deck
+  for (const s of [-1, 1]) {
+    add(g, box(0.07, 0.2, 7.4), M(ORG), s * 1.78, 0.65, -1.0);                                                                                                // gunwale cap
+    for (const z of [-2.2, 0.4, 2.6]) add(g, cyl(0.17, 0.17, 0.3, 8), M(0x15171a), s * 1.82, 0.25, z, 0, 0, Math.PI / 2);                                       // tyre fenders
+    for (const z of [-4.3, -1.6, 2.8]) add(g, cyl(0.1, 0.12, 0.4, 6), M(DARK), s * 1.4, 0.75, z);                                                             // bollards
+  }
+  // wheelhouse: kept low so the boat fits under the bridges; the helm (console, wheel, chair) shows through the glass
+  add(g, box(2.3, 1.1, 2.1), M(TOP), 0, 1.1, -1.6); add(g, box(2.5, 0.1, 2.3), M(0x59636b), 0, 1.7, -1.6);
+  const glass = M(0x7fc4e0, { opacity: 0.55 });
+  add(g, box(2.0, 0.5, 0.05), glass, 0, 1.3, -0.54); for (const s of [-1, 1]) add(g, box(0.05, 0.45, 1.6), glass, s * 1.17, 1.3, -1.6);
+  add(g, box(1.4, 0.28, 0.4), M(0x2c3238), 0, 0.85, -0.85); add(g, cyl(0.17, 0.17, 0.05, 10), M(0x5b3a1e), 0, 1.07, -0.9, 0.9);
+  add(g, box(0.5, 0.35, 0.5), M(0x333a40), 0, 0.75, -1.6); add(g, box(0.5, 0.5, 0.08), M(0x333a40), 0, 1.1, -1.85);
+  add(g, box(0.18, 0.12, 0.05), G(0xff3030, 0.4, 2.2), -1.18, 1.62, -0.7); add(g, box(0.18, 0.12, 0.05), G(0x30ff60, 0.4, 2.2), 1.18, 1.62, -0.7); // port / starboard lights
+  add(g, box(0.16, 0.1, 0.1), G(0xfff2c0, 0.4, 2.4), 0, 0.85, -5.0);                                                                                           // stern light
+  // radar / beacon mast: hinged at the back of the roof, folds forward onto it while sailing
+  const mast = new THREE.Group(); mast.position.set(0, 1.78, -2.4); g.add(mast);
+  add(mast, cyl(0.04, 0.05, 1.4, 6), M(STEEL), 0, 0.7, 0); add(mast, box(0.1, 0.1, 0.1), M(0x59636b), 0, 0.02, 0);
+  const radar = new THREE.Group(); radar.position.y = 1.45; mast.add(radar); add(radar, box(0.7, 0.05, 0.13), M(0x59636b));
+  const beacon = add(mast, cyl(0.07, 0.07, 0.12, 8), G(0xffb020, 0.4, 3), 0, 1.5, 0.12);
+  // stern A-frame (a small lifting gantry), folds aft
+  const aframe = new THREE.Group(); aframe.position.set(0, 0.55, -4.3); g.add(aframe);
+  for (const s of [-1, 1]) add(aframe, box(0.1, 1.5, 0.1), M(ORG), s * 0.7, 0.75, 0);
+  add(aframe, box(1.5, 0.1, 0.1), M(ORG), 0, 1.5, 0);
+  // the drilling arm: turntable > boom > stick > upright drill rig
+  const slew = new THREE.Group(); slew.position.set(0, 0.55, 1.0); g.add(slew);
+  add(slew, cyl(0.55, 0.65, 0.4, 10), M(0x4a4e54), 0, 0.2, 0); add(slew, box(0.7, 0.5, 0.7), M(ORG), 0, 0.55, 0);
+  const boom = new THREE.Group(); boom.position.set(0, 0.35, 0); slew.add(boom);
+  add(boom, box(0.34, 0.34, 3.0), M(ORG), 0, 0, 1.5); add(boom, box(0.08, 0.08, 1.7), M(STEEL, { metal: 0.7 }), 0, -0.26, 1.0);                                // boom + hydraulic ram
+  const stick = new THREE.Group(); stick.position.set(0, 0.28, 3.0); boom.add(stick);
+  add(stick, box(0.26, 0.26, 2.6), M(0xe0a516), 0, 0, 1.3); add(stick, box(0.07, 0.07, 1.4), M(STEEL, { metal: 0.7 }), 0, 0.2, 0.8);
+  const rig = new THREE.Group(); rig.position.set(0, 0, 2.6); stick.add(rig);
+  const motor = add(rig, box(0.5, 0.55, 0.5), M(0x2c6fb5), 0, 0.1, 0); add(motor, cyl(0.1, 0.1, 0.3, 8), M(DARK), 0, 0.42, 0);                                   // the rotary motor on top
+  const str = add(rig, cyl(0.07, 0.07, 1, 6), M(0xb3b9be, { metal: 0.6 }), 0, 0, 0); str.geometry.translate(0, -0.5, 0);                                         // the drill string (scaled to length)
+  const head = new THREE.Group(); rig.add(head);
+  const auger = new THREE.Group(); head.add(auger); add(auger, cyl(0.1, 0.1, 1.6, 6), M(0x6c7278), 0, -0.8, 0);
+  for (let k = 0; k < 7; k++) add(auger, box(0.62 - k * 0.04, 0.05, 0.16), M(0xc9a227), 0, -0.2 - k * 0.2, 0, 0, k * 0.9);                                       // the spiral flight (a stack of turned blades)
+  add(head, cyl(0.28, 0.02, 0.4, 6), M(0xd0d4d8, { metal: 0.8 }), 0, -1.6, 0);                                                                                 // the cutter head
+  // the sediment hopper + sluice on the aft deck, fed by a hose from the slew
+  add(g, box(1.0, 0.6, 1.2), M(0x6b5a40), -0.9, 0.85, -3.5); add(g, box(0.8, 0.06, 1.0), M(0x8a6a45), -0.9, 1.17, -3.5); add(g, box(0.5, 0.08, 1.4), M(STEEL), 0.7, 0.62, -3.5, 0.15);
+  const hose = [[0.1, 0.7, 1.0], [0.0, 0.9, -0.4], [-0.5, 0.9, -2.2], [-0.9, 1.2, -3.1]], up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < hose.length - 1; i++) { const a = new THREE.Vector3(...hose[i]), d = new THREE.Vector3(...hose[i + 1]).sub(a), m = add(g, cyl(0.07, 0.07, d.length(), 6), M(0x1d2024)); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(up, d.normalize()); }
+  const lines = [0, 1].map(() => [0, 1].map(() => { const m = add(g, box(0.04, 0.04, 1), M(0xcdbb90)); m.castShadow = false; m.visible = false; return m; }));
+  g.userData = { slew, boom, stick, rig, string: str, motor, drillHead: head, auger, mast, radar, beacon, aframe, lines };
   return g;
 }

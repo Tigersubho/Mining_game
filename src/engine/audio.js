@@ -3,6 +3,7 @@ import { createEngineSound, PROFILES, KIND_PROFILE } from './engineSound.js';
 import { createAirSound, AIR_PROFILES, KIND_AIR } from './audio/vehicleSound.js';
 import { createFootsteps } from './audio/footsteps.js';
 import { surfaceAt } from './audio/surface.js';
+import { createCasinoSound } from './audio/casinoSound.js';
 import { regionWeights, waterLevelAt, heightAt } from './world/terrain.js';
 import { AV } from './world/aorvisHall.js';
 import { ATS } from './world/atsHall.js';
@@ -24,7 +25,7 @@ const HALLS = [AV, ATS, TAX, SHMS_HALL].filter(Boolean);
 const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 
 export function createAudio({ store, player, npcs, fleet, rail, world = null, survey = null, ats: atsIn = null, getCave = () => 0 }) {
-  let ats = atsIn, ctx = null, master = null, noise = null, dead = false, fs = null;
+  let ats = atsIn, ctx = null, master = null, noise = null, dead = false, fs = null, cas = null;
   const voices = new Map();   // 'e:<engine profile>' / 'a:<air voice>' -> voice, built the first time it is needed
   const bus = {}, L = {}, st = { indoor: 0, nextBird: 1, nextVoice: 1, nextKey: 1, nextPrint: 14, nextDrip: 2, nextDig: 0, nextBreath: 3, lastHit: 0, swing: -1, grounded: true, step: 0, stroke: 0, duck: 0, mus: { next: 0, i: 0 }, notice: -1, wasSwim: false };
 
@@ -45,6 +46,7 @@ export function createAudio({ store, player, npcs, fleet, rail, world = null, su
     L.crowd = layer('bandpass', 650, 0.5); L.traffic = layer('lowpass', 170, 0.7); L.wind = layer('bandpass', 380, 0.35); L.water = layer('lowpass', 900, 0.4); L.hum = layer('lowpass', 120, 0.7); L.cave = layer('lowpass', 260, 2);
     st.mus.next = ctx.currentTime + 0.3;
     fs = createFootsteps(ctx, bus.sfx, noise);
+    cas = createCasinoSound(ctx, bus.amb, bus.sfx, noise);
   }
   const attach = () => {};
   const unlock = () => { init(); if (ctx?.state === 'suspended') ctx.resume(); };
@@ -116,12 +118,13 @@ export function createAudio({ store, player, npcs, fleet, rail, world = null, su
     master.gain.value = damp(master.gain.value, A.master, 6, dt);
     const drive = vehicles(dt);   // 1 while a vehicle sound plays: the music and ambience step back
     st.duck = damp(st.duck, drive, 1.5, dt);
-    bus.music.gain.value = damp(bus.music.gain.value, A.music * 0.45 * (1 - 0.7 * st.duck), 6, dt); bus.amb.gain.value = damp(bus.amb.gain.value, A.ambience * (1 - 0.45 * st.duck), 6, dt); bus.sfx.gain.value = damp(bus.sfx.gain.value, A.effects, 6, dt);
+    bus.music.gain.value = damp(bus.music.gain.value, A.music * 0.45 * (1 - 0.7 * st.duck) * (1 - 0.85 * Math.max(cas.levels.floor, cas.levels.club)), 6, dt); bus.amb.gain.value = damp(bus.amb.gain.value, A.ambience * (1 - 0.45 * st.duck), 6, dt); bus.sfx.gain.value = damp(bus.sfx.gain.value, A.effects, 6, dt);
     if (A.master <= 0.001 || A.music > 0.001) music(now); else st.mus.next = now + 0.3;
     feet(dt);
+    const casinoIn = cas.update(dt, p, s);
     // where are we
     const indoorNow = HALLS.some((h) => h.inside(p.x, p.z, 0.3)) && !player.car ? 1 : 0; st.indoor = damp(st.indoor, indoorNow, 2.2, dt);
-    const out = 1 - 0.9 * st.indoor, cave = getCave(), open = out * (1 - cave * 0.8);
+    const out = 1 - 0.9 * st.indoor, cave = getCave(), open = out * (1 - cave * 0.8) * (1 - casinoIn);
     const w = regionWeights(p.x, p.z), city = inCity(p.x, p.z, 24) ? 1 : 0, jungle = clamp(w.jungle * 1.2 + (city ? 0 : 0.35), 0, 1);
     let crowd = 0, cars = 0;
     for (const q of npcs.people) { const b = q.brain; if (!b.visible) continue; const d = Math.hypot(b.x - p.x, b.z - p.z); if (d < 32) crowd += 1 - d / 32; }
@@ -142,5 +145,5 @@ export function createAudio({ store, player, npcs, fleet, rail, world = null, su
     if (now > st.nextDrip) { st.nextDrip = now + 1.5 + Math.random() * 3; if (cave > 0.3) blip(1300 + Math.random() * 500, 0.12, 'sine', 0.05 * cave, bus.amb, 0.6); }
   }
   const dispose = () => { dead = true; for (const v of voices.values()) v.dispose(); try { ctx?.close(); } catch { /* closed */ } if (typeof window !== 'undefined') for (const e of ['pointerdown', 'keydown', 'touchstart']) window.removeEventListener(e, unlock);  };
-  return { setAts: (a) => { ats = a; }, update, unlock, dispose, attach, get ready() { return !!ctx; }, preview: () => { unlock(); if (ctx) { const t = ctx.currentTime; blip(523, 0.9, 'sine', 0.1, bus.music, 0, t, 0.06); blip(659, 1.1, 'sine', 0.08, bus.music, 0, t + 0.25, 0.06); } } };
+  return { setAts: (a) => { ats = a; }, update, get casinoSfx() { return cas?.sfx ?? null; }, unlock, dispose, attach, get ready() { return !!ctx; }, preview: () => { unlock(); if (ctx) { const t = ctx.currentTime; blip(523, 0.9, 'sine', 0.1, bus.music, 0, t, 0.06); blip(659, 1.1, 'sine', 0.08, bus.music, 0, t + 0.25, 0.06); } } };
 }

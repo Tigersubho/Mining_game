@@ -11,6 +11,7 @@
 //
 //  Angles are measured in the XZ plane from +X towards +Z.
 // ---------------------------------------------------------------
+import { CASINO } from './world/casinoLayout.js';
 export const DEG = Math.PI / 180;
 
 export const LAND_Y = 1.5;
@@ -97,6 +98,7 @@ export const PADS_OUTER = [
 // City 2: a second town on flat open ground near the eastern edge of the map (the terrain is levelled under it; see world/city2Plan.js)
 export const CITY2 = { x: 630, z: 10, grid: 44, half: 113, gate: 176, name: 'GUWAHATI' };   // (5 x 5 blocks: about three times the developed area of the old 3 x 3 town)
 PADS_OUTER.push({ x: CITY2.x, z: CITY2.z, r: 178, blend: 84 });   // Guwahati: level ground under the whole town and a good way round it
+PADS_OUTER.push({ x: CASINO.x, z: CASINO.z, r: CASINO.pad.r, blend: CASINO.pad.blend, h: CASINO.y });   // the casino complex east of Guwahati (world/casinoLayout.js); after the city pad so it wins where they overlap
 
 /** levelled strips along new roads (registered by world/layout.js): { pts: [[x, z, height]...], r (flat half width), blend, bounds } */
 export const CORRIDORS = [];

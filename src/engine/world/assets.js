@@ -19,7 +19,7 @@ export function mergeByMaterial(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     const g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
-    const keep = ['position', 'normal', 'uv'];
+    const keep = ['position', 'normal', 'uv', 'color'];
     for (const n of Object.keys(g.attributes)) if (!keep.includes(n)) g.deleteAttribute(n);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.normal) g.computeVertexNormals();
@@ -28,7 +28,11 @@ export function mergeByMaterial(root) {
     byMat.get(o.material).push(ng);
   });
   const out = new THREE.Group();
-  for (const [mat, list] of byMat) out.add(new THREE.Mesh(list.length > 1 ? mergeGeometries(list) : list[0], mat));
+  const colorSig = (g) => { const c = g.attributes.color; return c ? `${c.array.constructor.name}/${c.itemSize}/${c.normalized}` : ''; };
+  for (const [mat, list] of byMat) {
+    if (list.some((g) => colorSig(g) !== colorSig(list[0]))) for (const g of list) g.deleteAttribute('color');   // (mergeGeometries needs the same attributes on every part)
+    out.add(new THREE.Mesh(list.length > 1 ? mergeGeometries(list) : list[0], mat));
+  }
   return out;
 }
 

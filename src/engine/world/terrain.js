@@ -7,6 +7,7 @@ import { clamp, lerp, smoothstep } from '../math.js';
 import { noise2, fbm } from '../noise.js';
 import { hillAt } from './hills.js';
 export { hillAt };
+import { local as casinoLocal } from './casinoLayout.js';
 
 // ------------------------------------------------------------------ river
 const BR = BRANCHES.map((a, i) => ({
@@ -191,6 +192,7 @@ export const cellHeld = (x, z) => holeFloorAt(x, z) !== null;
 
 export function regionName(x, z) {
   if (x > MAP2_X0) return map2.region ? map2.region(x, z) : 'The Highlands';
+  const c = casinoLocal(x, z); if (Math.abs(c.x) <= 82 && c.z >= -74 && c.z <= 128) return 'Golden River Casino';   // podium + car ramp
   const r = Math.hypot(x, z);
   if (r < POOL_R + 6) return 'Mining Haven Hub';
   if (lakeS(x, z) < 3) return 'Great Lake';

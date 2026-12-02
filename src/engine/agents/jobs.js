@@ -79,6 +79,27 @@ export const CITY_CREW = [
 export const CITY_CREW_SIZE = CITY_CREW.reduce((n, c) => n + c[2], 0);
 export const CITY_NAMES = ['Anil', 'Bhavna', 'Chetan', 'Deepa', 'Esha', 'Farhan', 'Gauri', 'Harsh', 'Indira', 'Jatin', 'Kavya', 'Lakshman', 'Manisha', 'Nikhil', 'Ojas', 'Pooja', 'Qadir', 'Rhea', 'Sanjay', 'Tanvi', 'Uday', 'Vidya', 'Waseem', 'Xena', 'Yash', 'Zoya', 'Aditi', 'Bharat', 'Charu', 'Dhruv', 'Eshaan', 'Fatima'];
 
+/** casino roles (casinoPoses.js CASINO_ROLES names the animation and hand props of each); extra keys: female skirt buttons nametag sequin headphones updo earpiece jewel, hats top and feathers */
+const GOLD = 0xd4af37, BLK = 0x14141a;
+export const CASINO_COSTUMES = {
+  dealer: { shirt: W, pants: BLK, vest: 0x15151a, bowtie: 0x111111, boots: 0x0f0f0f, hat: { kind: 'visor', color: 0x1f7a3a }, hair: 0x2a1d14 },
+  croupier: { shirt: W, pants: BLK, vest: 0x5a1020, bowtie: 0xc42a1a, boots: 0x0f0f0f, hair: 0x3a2a1c },
+  cocktailWaitress: { female: true, shirt: 0x1a1a20, pants: 0x3a2a2e, skirt: 0x1a1a20, apron: W, boots: 0x14141a, hair: 0x5a2a1c },
+  showgirl: { female: true, shirt: 0xc2185b, pants: 0x4a2a34, skirt: 0xd4a017, sequin: 0xffe27a, boots: 0xd4af37, hat: { kind: 'feathers', colors: [0xe8517a, 0xf2c230, 0x2fb5a8, 0xf2c230, 0xe8517a] }, jewel: GOLD, hair: 0x2a1d14 },
+  bartender: { shirt: W, pants: 0x1c1c22, vest: 0x2a2a30, apron: 0x2a1d14, bowtie: 0x8c1d1d, boots: 0x111111, hair: 0x2a1d14 },
+  valet: { shirt: 0x8c1d1d, pants: 0x1b1b22, jacket: 0x8c1d1d, buttons: GOLD, boots: 0x111111, hat: { kind: 'pillbox', color: 0x8c1d1d }, hair: 0x2b1d14 },
+  securityGuard: { shirt: W, pants: 0x0e0e12, jacket: 0x0e0e12, tie: 0x111111, belt: true, earpiece: true, glasses: true, boots: 0x0a0a0a, hair: 0x1a1a1a },
+  doorman: { shirt: W, pants: 0x1b1b22, jacket: 0x2a2f45, long: true, buttons: GOLD, scarf: 0xb02a2a, boots: 0x0f0f0f, hat: { kind: 'top', color: 0x14141a }, hair: 0x3a2a1c },
+  cashier: { shirt: 0xdde3e8, pants: 0x2a2f3a, jacket: 0x7a1f2b, nametag: true, boots: 0x14141a, hair: 0x3a2a1c },
+  highRoller: { female: true, shirt: 0x3a0f5a, pants: 0x3a0f5a, jacket: 0x3a0f5a, long: true, jewel: 0xffd23a, updo: true, boots: GOLD, hair: 0xe8d8a8 },
+  gamblerMan1: { shirt: 0xe8ecef, pants: 0x3a3f4a, jacket: 0x4a5a7a, tie: 0xc42a1a, boots: 0x222222, hair: 0x2a1d14 },
+  gamblerMan2: { shirt: 0x7a2f4a, pants: 0x1b1b22, jacket: 0x1b1b22, boots: 0x111111, glasses: true, hair: 0x8a8a8e },
+  gamblerWoman1: { female: true, shirt: 0xc42a5a, pants: 0x3a1a2a, skirt: 0xc42a5a, boots: 0x2a1a1a, hair: 0x7a3a1c },
+  gamblerWoman2: { female: true, shirt: 0x2f7a8a, pants: 0x2a3a4a, skirt: 0x1f5a6a, jewel: 0xe8e8f0, boots: 0x1a1a22, hair: 0x14141a },
+  dj: { shirt: 0x14141a, pants: 0x2a2f3a, jacket: 0x2a2f3a, headphones: 0xe8517a, hat: { kind: 'cap', color: 0x14141a }, boots: 0xe8e8e8, hair: 0x2a1d14 },
+  crooner: { shirt: W, pants: BLK, jacket: BLK, bowtie: 0x111111, buttons: 0x222228, boots: 0x0a0a0a, hair: 0x14141a },
+};
+
 export const JOB_COSTUMES = Object.fromEntries(Object.entries(JOBS).map(([k, j]) => [k, j.costume]));
 export const JOB_ROLES = Object.fromEntries(Object.entries(JOBS).map(([k, j]) => [k, { visit: j.visit, rides: [], pRide: 0, speed: j.speed ?? [1.0, 1.4], dwell: j.dwell ?? [15, 40] }]));
 

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { store, useGame } from '../ui/store';
 import { engine } from '../ui/engine';
 import { saveSettings } from '../ui/settings';
+import { CREDITS } from '../ui/credits';
 
 function begin() {
   store.set({ phase: 'playing' });
@@ -57,7 +58,10 @@ export function PauseMenu() {
       <div className="panel menu">
         <h3 className="panel-title">PAUSED</h3>
         <button className="btn primary" onClick={begin}>RESUME</button>
-        <div className="menu-row"><button className={`btn ${tab === 'game' ? 'primary' : ''}`} onClick={() => setTab('game')}>SETTINGS</button><button className={`btn ${tab === 'sound' ? 'primary' : ''}`} onClick={() => setTab('sound')}>♪ MUSIC &amp; SOUND</button></div>
+        <div className="menu-row"><button className={`btn ${tab === 'game' ? 'primary' : ''}`} onClick={() => setTab('game')}>SETTINGS</button><button className={`btn ${tab === 'sound' ? 'primary' : ''}`} onClick={() => setTab('sound')}>♪ MUSIC &amp; SOUND</button><button className={`btn ${tab === 'credits' ? 'primary' : ''}`} onClick={() => setTab('credits')}>CREDITS</button></div>
+        {tab === 'credits' && <div className="settings" role="region" aria-label="Credits" tabIndex={0} style={{ maxHeight: '38vh', overflowY: 'auto', userSelect: 'text', overflowWrap: 'anywhere' }}>
+          {CREDITS.map((c) => <section key={c.title}><h4 className="fine">{c.title.toUpperCase()}</h4><p className="fine">{c.note}</p><ul className="fine">{c.lines.map((l) => <li key={l}>{l}</li>)}</ul></section>)}
+        </div>}
         {tab === 'sound' && <div className="settings">
           <Slider label="MASTER VOLUME" value={au.master} min={0} max={1} step={0.05} onChange={(v) => setAudio({ master: v })} />
           <Slider label="MUSIC" value={au.music} min={0} max={1} step={0.05} onChange={(v) => setAudio({ music: v })} />

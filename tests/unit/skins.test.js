@@ -19,7 +19,7 @@ const rig = (skin = 'surveyor') => new RiggedCharacter(mat(), files[skin], skin)
 
 describe('skins', () => {
   it('has classic (default) and the four Polyfork skins; nothing saved means classic', () => {
-    expect(SKIN_IDS).toEqual(['classic', ...POLY]); expect(SKINS.baggage.name).toBe('BAGGAGE HANDLER'); expect(SKINS.erector.badge).toBe('PF'); expect(savedSkin()).toBe('classic');
+    expect(SKIN_IDS).toEqual(['classic', ...POLY]); expect(SKINS.baggage.name).toBe('SYDNEY SPARKS'); expect(SKINS.erector.badge).toBe('PF'); expect(savedSkin()).toBe('classic');
   });
   it('saved keys: valid ones kept; the removed hero / hero_f / hero_m and unknown ones read as classic', () => {
     const store = { k: 'erector' }; globalThis.localStorage = { getItem: () => store.k };

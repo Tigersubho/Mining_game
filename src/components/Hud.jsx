@@ -10,6 +10,7 @@ import { SENSORS } from '../engine/survey/sensors';
 import { ShmsHud } from './Shms';
 import { AorvisHud } from './Aorvis';
 import { AtsHud } from './Ats';
+import Casino from './Casino';
 
 export const Panel = ({ title, className = '', children, ...rest }) => (
   <section className={`panel ${className}`} {...rest}>
@@ -69,6 +70,7 @@ function Readouts() {
   const s = { region: useGame('region'), x: useGame('x'), z: useGame('z'), elev: useGame('elev'), speed: useGame('speed'), state: useGame('state') };
   const c = fmtCoord(s.x, s.z);
   const ats = useGame('ats'), cash = cashLine(ats?.wallet, ats?.bills);
+  const chips = useGame('casino')?.chips;
   return (
     <Panel title="SITE DATA" className="readouts">
       <Row k="ZONE" v={s.region} accent />
@@ -78,6 +80,7 @@ function Readouts() {
       <Row k="SPEED" v={`${kmh(s.speed)} km/h`} />
       <Row k="STATUS" v={s.state} />
       {cash && <Row k="CASH" v={cash.replace(/^cash /, '')} accent={cash.includes('owed')} />}
+      {chips > 0 && <Row k="CHIPS" v={chips.toLocaleString('en-US')} />}
     </Panel>
   );
 }
@@ -179,7 +182,7 @@ function ClockBadge() {
 }
 
 export default function Hud() {
-  const flying = !!(useGame('survey')?.drone?.active || useGame('survey')?.boat), photo = useGame('photo');
+  const sv = useGame('survey'), flying = !!(sv?.drone?.active || sv?.boat), photo = useGame('photo');   // (one hook call: a second one behind `||` is skipped once the drone is active and React crashes)
   if (photo) return <div className="hud"><div className="photo-hint" role="status"><b>PHOTO MODE</b> F6 look, F7 back{' '}</div></div>;
   return (
     <div className="hud">
@@ -188,6 +191,7 @@ export default function Hud() {
       <ShmsHud />
       <AorvisHud />
       <AtsHud />
+      <Casino />
       <SitPrompt />
       <Notices />
       <div className="col tl"><ClockBadge /><Minimap /><SurveyStatus /><DiveGauge /><DriveGauge /></div>

@@ -556,6 +556,8 @@ export function createAts({ scene, store, player, world, aorvis, survey = null }
   };
   A.refresh = () => publish(true);
   A.cash = () => S.wallet;
+  /** money in that is not income (casino chips cashed out): untaxed */
+  A.receive = (amount, text, kind) => { S.wallet = Math.round(S.wallet + amount); S.ledger.push({ kind, amount, ref: kind, text, at: A.clock }); save(); publish(true); };
   /** pay for something (SHMS sensors): false, and nothing happens, if the cash is not there */
   A.spend = (amount, text, kind = 'SHMS') => { if (S.wallet < amount) return false; S.wallet = Math.round(S.wallet - amount); S.ledger.push({ kind, amount: -amount, ref: kind, text, at: A.clock }); save(); publish(true); return true; };
   A.say = say; A.providers = A.providers ?? [];

@@ -1,0 +1,25 @@
+import { boot } from './rocky_lib.mjs';
+const r = await boot(3173), { ev, shot, cam, log, done } = r;
+const L = await import('../../src/engine/world/casinoLayout.js');
+const W = (a) => L.world(a);
+const key = (code) => ev((code) => { const g = window.__game; g.input.keyDown(code); g.simulate(1 / 60); g.input.keyUp(code); g.settle(20); const s = g.store.get(); return { ...g.where(), talk: !!s.talk, shms: !!s.shms?.open, panel: s.casino?.panel, chips: s.casino?.chips }; }, code);
+const sitAt = async (nm, seat, level, from) => {
+  const s = W(seat), y = L.floorY(level) + 0.2;
+  log(nm + ' approach', await ev(({ s, y, from }) => { const g = window.__game; g.go(s.x + from[0], s.z + from[1], -from[0], -from[1], y); g.settle(30); return g.walkTo(s.x + Math.sign(from[0]) * 0.8, s.z + Math.sign(from[1]) * 0.8, 8); }, { s, y, from }));
+  await shot(nm + '-prompt');
+  log(nm + ' sit', await key('Digit1')); await shot(nm + '-seated');
+  log(nm + ' I', await key('KeyI')); await shot(nm + '-I');
+  await cam(nm + '-side', [s.x - 0.3, s.floorY ?? L.floorY(level) + 1.4, s.z + 2.6], [s.x + 0.2, L.floorY(level) + 0.8, s.z], 45);
+  log(nm + ' stand', await key('Digit1'));
+};
+await sitAt('30-bar', L.BAR.stools[7], 'ground', [-4, 0.01]);
+log('bar into counter', await ev(() => { const g = window.__game; g.go(884, 62, 0, 1, 12.4); g.go(860 + 24, 64, 0, 1, 12.4); return g.where(); }));
+const c = W({ x: 57, z: -25 });
+log('walk behind bar via gate', await ev(({ c }) => { const g = window.__game; g.go(c.x, c.z - 4, 0, 1, 12.4); g.settle(10); return g.walkTo(c.x, c.z + 6, 8); }, { c }));
+await cam('31-bar-wide', [897, 15.5, 48], [918, 13, 66], 65);
+await cam('32-bartender', [W({x:59,z:-34}).x + 1, 14.6, W({x:56,z:-34}).z - 1], [W({x:63,z:-31}).x, 13.2, W({x:63,z:-31}).z], 50);
+await cam('33-bar-drinkers', [W({x:54,z:-37}).x - 2, 13.8, W({x:55,z:-37}).z], [W({x:57.2,z:-35.5}).x, 12.9, W({x:57.2,z:-35.5}).z], 45);
+await sitAt('34-slot', L.SLOTS[19].stool, 'ground', [0, 3]);
+await cam('35-slots-row', [W({x:-34,z:-33}).x, 14.8, W({x:-34,z:-33}).z], [W({x:-60,z:-39}).x, 12.8, W({x:-60,z:-39}).z], 60);
+log('walk into slots', await ev(() => { const L = null; const g = window.__game; g.go(930, -48, -1, 0, 12.4); g.settle(10); return g.walkTo(920, -48, 6); }));
+await done();

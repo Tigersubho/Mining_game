@@ -491,3 +491,82 @@ body:has(.findings-panel) .help { display: none; }
 .gpr-live canvas { display: block; width: 100%; aspect-ratio: 300 / 190; }
 .gpr-live canvas[hidden] { display: none; }
 .gpr-live .gpr-min { float: right; width: 20px; min-height: 16px; padding: 0; background: #0f1418; border: 1px solid var(--line-hi); border-radius: 2px; font: 600 11px/1 var(--sans); cursor: pointer; }
+
+/* ---- casino (components/Casino.jsx) ---- */
+.casino-prompt { bottom: calc(var(--safe-b) + 31%); }
+.hud > .casino-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: rgba(14,8,14,.96); border: 1px solid #d4af37; z-index: 10; pointer-events: auto; }
+.casino-panel header { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .casino-panel h3 { color: #d4af37; letter-spacing: .24em; }
+.casino-money, .casino-row { display: flex; flex-wrap: wrap; gap: 8px 16px; } .casino-row { gap: 8px; } .casino-row .btn { padding: 0 14px; }
+.casino-row input { flex: 1; min-width: 120px; min-height: 44px; padding: 0 10px; background: transparent; border: 1px solid var(--line-hi); color: var(--text); font: inherit; }
+.casino-ledger { font-size: 12px; opacity: .85; }
+/* ---- casino services: bar, dance, valet (start) ---- */
+.cas-bar-line, .cas-dance-line, .cas-valet-line { font-style: italic; }
+.cas-bar-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.cas-bar-menu .btn { display: flex; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 10px; }
+.cas-dance-bar { width: 100%; height: 12px; accent-color: #d4af37; }
+.cas-valet-btn { min-height: 44px; padding: 0 14px; }
+.cas-order { margin-left: auto; min-height: 36px; padding: 0 10px; }
+.cas-drawer { position: sticky; bottom: -14px; flex: none; max-height: 55vh; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin: 0 -16px -14px; padding: 12px 16px 14px; background: #1c0f1c; border-top: 2px solid #d4af37; box-shadow: 0 -10px 24px rgba(0,0,0,.6); z-index: 5; }
+/* ---- casino services (end) ---- */
+.hud > .casino-warning { left: 50%; top: 14%; transform: translateX(-50%); width: min(440px, 92vw); display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: rgba(40,16,6,.96); border-left: 3px solid #f2b705; z-index: 11; pointer-events: auto; }
+
+/* ---- casino roulette + slots panels (components/casino/Roulette.jsx, Slots.jsx) START ---- */
+.hud > .casino-panel:has(.cas-rl-root) { width: min(720px, 96vw); }
+.cas-rl-root, .cas-sl-root { display: flex; flex-direction: column; gap: 8px; }
+.cas-rl-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
+.cas-rl-wheel { width: min(210px, 56vw, 30vh); aspect-ratio: 1; flex: none; }
+.cas-rl-wheel g { transform-origin: 0 0; }
+.cas-rl-side { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px; }
+.cas-rl-banner { min-height: 44px; font-weight: 600; }
+.cas-rl-history { display: flex; flex-wrap: wrap; gap: 3px; min-height: 24px; }
+.cas-rl-num { display: inline-block; min-width: 24px; padding: 2px 4px; text-align: center; color: #fff; border-radius: 2px; }
+.cas-rl-red { background: #b3202a; }
+.cas-rl-black { background: #141414; }
+.cas-rl-green { background: #0d7a3e; }
+.cas-rl-scroll { overflow-x: auto; flex: none; padding-bottom: 4px; }
+.cas-rl-table { display: grid; grid-template-columns: 38px 1fr 40px; gap: 2px; min-width: 540px; padding: 6px; background: #0b4a2a; }
+.cas-rl-cell { position: relative; min-height: 38px; padding: 0; border: 1px solid #d8d2b0; color: #fff; font: 600 13px/1 var(--sans); cursor: pointer; }
+.cas-rl-cell:where(:not(.cas-rl-red, .cas-rl-black, .cas-rl-green)) { background: transparent; }
+.cas-rl-grid { position: relative; display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 38px; margin-bottom: 8px; }
+.cas-rl-spot { position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%); padding: 0; background: transparent; border: 0; border-radius: 50%; cursor: pointer; z-index: 1; }
+.cas-rl-spot:hover:enabled, .cas-rl-spot:focus-visible { background: rgba(255,217,90,.75); }
+.cas-rl-spot.cas-rl-on { z-index: 2; }
+.cas-rl-cell:hover:enabled, .cas-rl-cell:focus-visible { outline: 2px solid #ffd95a; outline-offset: -2px; }
+.cas-rl-chip { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 3px; border-radius: 11px; background: #ffd95a; border: 2px dashed #6b4a00; color: #201500; font: 700 10px/18px var(--sans); pointer-events: none; }
+.cas-rl-cols { display: grid; grid-template-rows: repeat(3, 38px); }
+.cas-rl-dozens, .cas-rl-outside { grid-column: 2; display: grid; grid-template-columns: repeat(3, 1fr); }
+.cas-rl-outside { grid-template-columns: repeat(6, 1fr); }
+.cas-sl-reels { display: grid; gap: 6px; padding: 8px; background: #3a0d14; border: 2px solid #d4af37; }
+.cas-sl-reel { display: flex; flex-direction: column; gap: 3px; background: #f3ecd8; }
+.cas-sl-cell { display: flex; align-items: center; justify-content: center; height: min(64px, 11vh); }
+.cas-sl-line { background: rgba(212,175,55,.28); }
+.cas-sl-spinning { filter: blur(1.5px); }
+.cas-sl-win { background: #ffd95a; box-shadow: inset 0 0 0 3px #b3202a; }
+.cas-sl-sym { font: 800 clamp(13px, 4.5vw, 30px)/1 var(--sans); color: #201500; }
+.cas-sl-seven { color: #b3202a; }
+.cas-sl-wild { color: #6a1b9a; font-size: clamp(11px, 3.4vw, 20px); }
+.cas-sl-scatter { color: #a86f00; }
+.cas-sl-banner { min-height: 36px; font-weight: 600; }
+.cas-sl-paytable { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cas-sl-paytable th, .cas-sl-paytable td { padding: 3px 4px; text-align: left; border-top: 1px solid var(--line-hi); }
+.cas-sl-paytable .cas-sl-sym { display: inline-block; min-width: 36px; padding: 2px 3px; text-align: center; font-size: 13px; background: #f3ecd8; }
+.cas-sl-paytable caption { text-align: left; padding-bottom: 4px; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .cas-sl-spinning { filter: none; } }
+/* ---- casino roulette + slots panels END ---- */
+
+/* ---- casino card games (components/casino/Cards.jsx, Blackjack.jsx, Poker.jsx) ---- */
+.cas-bj-table, .cas-pk-table { display: flex; flex-direction: column; gap: 10px; }
+.cas-bj-hands { display: flex; flex-wrap: wrap; gap: 10px; } .cas-bj-hands > * { flex: 1 1 200px; }
+.cas-card-hand { padding: 6px 8px; border: 1px solid transparent; } .cas-card-hand h4 { font-size: 12px; margin-bottom: 4px; } .cas-card-hand h4 span { opacity: .8; font-weight: 400; }
+.cas-card-active { border-color: #d4af37; }
+.cas-card-row { display: flex; flex-wrap: wrap; gap: 5px; min-height: 62px; }
+.cas-card-face { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 44px; height: 62px; background: #f6f1e6; color: #15151a; border-radius: 4px; font: 700 17px/1.1 var(--sans); }
+.cas-card-face i { font-style: normal; font-size: 20px; }
+.cas-card-red { color: #b3121f; }
+.cas-card-back { background: repeating-linear-gradient(45deg, #5a1030 0 4px, #7a1a42 4px 8px); border: 2px solid #d4af37; }
+.cas-bj-banner, .cas-pk-banner { min-height: 1.4em; color: #d4af37; font-weight: 600; text-align: center; }
+.cas-pk-amount { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 110px; font-size: 12px; }
+.cas-pk-amount input { min-height: 44px; padding: 0 10px; background: transparent; border: 1px solid var(--line-hi); color: var(--text); font: inherit; }
+.cas-pk-pay { display: flex; flex-wrap: wrap; gap: 20px; font-size: 12px; } .cas-pk-pay th { text-align: left; font-weight: 400; padding-right: 12px; }
+.cas-pk-quip { font-size: 12px; }
+.cas-pk-slider { width: 100%; min-height: 32px; accent-color: #d4af37; }

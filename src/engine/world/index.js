@@ -16,6 +16,15 @@ import { buildExpresswaySide } from './expresswaySide.js';
 import { buildHub, SPAWN } from './hub.js';
 import { buildCity } from './city.js';
 import { buildCity2 } from './city2.js';
+import { buildCasino } from './casino.js';
+import { buildCasinoTables } from './casinoTables.js';
+import { buildCasinoSlots } from './casinoSlots.js';
+import { buildCasinoBar } from './casinoBar.js';
+import { buildCasinoClub } from './casinoClub.js';
+import { buildCasinoLights } from './casinoLights.js';
+import { buildCasinoCars } from './casinoCars.js';
+import { addCasinoSeats } from './casinoSeats.js';
+import { buildCasinoEntrance } from './casinoEntrance.js';
 import { buildJungle } from './jungle.js';
 import { buildConstruction } from './construction.js';
 import { buildFarms } from './farms.js';
@@ -52,7 +61,7 @@ export async function buildWorld(scene, onProgress = () => {}) {
 
   const ctx = {
     scene, col, propMat, windowMat, lamps,
-    b: { hub: new Batch(), bridge: new Batch(), bridgeRoad: new Batch({ road: true }), railBed: new Batch({ road: true }), city: new Batch(), jungle: new Batch(), cons: new Batch(), ridge: new Batch(), grotto: new Batch(), dive: new Batch(), farm: new Batch(), city2: new Batch(), rail: new Batch() },
+    b: { hub: new Batch(), bridge: new Batch(), bridgeRoad: new Batch({ road: true }), railBed: new Batch({ road: true }), city: new Batch(), jungle: new Batch(), cons: new Batch(), ridge: new Batch(), grotto: new Batch(), dive: new Batch(), farm: new Batch(), city2: new Batch(), casino: new Batch(), rail: new Batch() },
     glow: new Batch(),
     shop: new Batch(),
     buildings: new Batch({ uv: true }),
@@ -87,6 +96,12 @@ export async function buildWorld(scene, onProgress = () => {}) {
   buildHub(ctx);
   buildCity(ctx);
   buildCity2(ctx);
+  buildCasino(ctx);                                      // the casino complex east of Guwahati (casinoLayout.js is its layout)
+  const casino = { tables: buildCasinoTables(ctx), slots: buildCasinoSlots(ctx), bar: buildCasinoBar(ctx), club: buildCasinoClub(ctx), lights: buildCasinoLights(ctx) };
+  buildCasinoCars(ctx).then((c) => { casino.cars = c; }).catch((e) => console.warn('casino cars unavailable:', e.message));   // (the car .glb files load after start-up)
+  ctx.updaters.push((dt) => { casino.tables.update(dt); casino.slots.update(dt); casino.club.update(dt); });
+  addCasinoSeats();
+  buildCasinoEntrance(ctx);                              // the valet desk and the ticket desk
   buildJungle(ctx);
   buildConstruction(ctx);
   buildFarms(ctx);
@@ -135,7 +150,7 @@ export async function buildWorld(scene, onProgress = () => {}) {
   return {
     physics, col, step, ore, vehicles, propMat, windowMat, shopMat, glowMat, lamps, caves: SITES_LIST.map((s) => s.cave()), particles, water, sky, clouds, terrain,
     fireflies: ctx.fireflies, siteExc: ctx.siteExc, siteExcs: ctx.siteExcs ?? [], interiors,
-    updaters: ctx.updaters, forest: ctx.forest,
+    updaters: ctx.updaters, forest: ctx.forest, casino,
     spawn: SPAWN, tunnel: TUNNEL_PORTAL,
   };
 }
