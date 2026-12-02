@@ -21,7 +21,7 @@ all cars (front and lot) are props; one drivable car = the player's own, handed 
 | W1-A | Site, shell, parking podium + ramp, exterior, casinoLayout.js (all anchors) | world/casino.js, world/casinoLayout.js, wiring lines in world/index.js + pad/road registration, tests/unit/casino.test.js | RUNNING |
 | W1-B | Casino animations, hand props, 16 costumes, player drink pose | agents/puppet.js, jobs.js (CASINO_COSTUMES), casinoPoses.js, player/lowPolyCharacter.js | DONE |
 | W1-C | Game maths (roulette, blackjack, slots 3/5, three-card, hold'em, chips, limits) | gameplay/casino/* | DONE |
-| W1-D | 9 luxury car GLBs + manifest + credits | public/models/luxury/*, CREDITS_CASINO.md | DONE |
+| W1-D | 9 luxury car GLBs + manifest + credits | public/models/luxury/*, CREDITS.md | DONE |
 
 ### Wave 2 (starts when W1-A has delivered casinoLayout.js; tasks are independent of each other)
 | id | task | owner files | dep | acceptance |

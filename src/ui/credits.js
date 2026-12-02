@@ -1,4 +1,4 @@
-// Visible credit required by the CC BY licences. Copied once from CREDITS.md and CREDITS_CASINO.md: add new assets here too.
+// Visible credit required by the CC BY licences. Copied once from CREDITS.md: add new assets here too.
 export const CREDITS = [
   {
     title: 'Casino cars',

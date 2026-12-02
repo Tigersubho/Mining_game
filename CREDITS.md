@@ -75,3 +75,13 @@ Parked luxury cars in `public/models/luxury/` (see manifest.json). All from Poly
 ## Casino showgirls (`public/models/showgirl.glb`)
 "Showgirl" by Polyfork, licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). https://polyfork.dev/asset/showgirl-5bfa7a
 Downloaded as is from https://polyfork.dev/dl/showgirl-5bfa7a.glb?clip=Dance (model and clothing unchanged). Its `Dance` and `Idle` clips are from the Universal Animation Library by Quaternius (https://quaternius.com), CC0 1.0, retargeted by Polyfork. At load time `agents/glbDancer.js` re-solves their legs so the feet stay planted, takes out some of the forward stoop, and adds four dance clips keyframed by us (sway, present, bras, hips).
+
+## Audio
+
+No audio files are shipped and nothing is downloaded or copied from any game (including Minecraft). Every sound is synthesised at run time with the Web Audio API:
+engines (src/engine/engineSound.js), helicopter / propeller / drone / boat hull (src/engine/audio/vehicleSound.js), footsteps and splashes (src/engine/audio/footsteps.js),
+ambience and music (src/engine/audio.js). Licence: same as the project; no third-party attribution is required.
+
+Round 2: real samples were looked for again (Kenney starter-kit repos on GitHub, CC0). They only hold one generic walking.ogg / land.ogg each, with no per-surface or splash clips, so none were used. Still no files shipped (0 bytes).
+
+Measurements: scripts/audioMeasure.mjs renders every voice offline and writes tests/unit/audioMeasured.json (needs node-web-audio-api installed outside the repo: AUDIO_NWA=<path> node scripts/audioMeasure.mjs).
